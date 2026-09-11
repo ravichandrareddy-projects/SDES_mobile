@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+class ScheduleBlock {
+  final String id;
+  String title;
+  String category;
+  String startTime;
+  String endTime;
+  String color;
+  String blockType;
+  List<String> tasks;
+  List<String> blockedApps; // apps blocked during this session
+  bool isCompleted;
+
+  ScheduleBlock({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.startTime,
+    required this.endTime,
+    this.color = 'violet',
+    this.blockType = 'normal',
+    this.tasks = const [],
+    this.blockedApps = const [],
+    this.isCompleted = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id, 'title': title, 'category': category,
+    'startTime': startTime, 'endTime': endTime, 'color': color,
+    'blockType': blockType, 'tasks': tasks,
+    'blockedApps': blockedApps, 'isCompleted': isCompleted,
+  };
+
+  factory ScheduleBlock.fromJson(Map<String, dynamic> j) => ScheduleBlock(
+    id: j['id'], title: j['title'], category: j['category'],
+    startTime: j['startTime'], endTime: j['endTime'], color: j['color'] ?? 'violet',
+    blockType: j['blockType'] ?? 'normal',
+    tasks: List<String>.from(j['tasks'] ?? []),
+    blockedApps: List<String>.from(j['blockedApps'] ?? []),
+    isCompleted: j['isCompleted'] ?? false,
+  );
+}
+
+
+class ScheduleProvider extends ChangeNotifier {
+  List<ScheduleBlock> _blocks = [];
+  Timer? _ticker;
+  static const MethodChannel _alarmChannel = MethodChannel('com.sdes.focus/alarm');
+  static const MethodChannel _bootChannel  = MethodChannel('com.sdes.focus/boot');
+  final FlutterLocalNotificationsPlugin _notifs = FlutterLocalNotificationsPlugin();
+  bool _notifsReady = false;
+
+  List<ScheduleBlock> get blocks => List.unmodifiable(_blocks);
+
+  Future<void> init() async {
+    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const ios = DarwinInitializationSettings();
+    await _notifs.initialize(const InitializationSettings(android: android, iOS: ios));
+    _notifsReady = true;
+    await _load();
+    _startTicker();
+    // Re-arm any alarms lost due to reboot or app update (cheap SharedPreferences read).
+    await rearmAllAlarms();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('schedule_blocks') ?? [];
+    _blocks = raw.map((s) => ScheduleBlock.fromJson(jsonDecode(s))).toList();
+    _blocks.sort((a, b) => _parseMinutes(a.startTime).compareTo(_parseMinutes(b.startTime)));
+    notifyListeners();
+  }
+
+  Future<void> _save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('schedule_blocks', _blocks.map((b) => jsonEncode(b.toJson())).toList());
+  }
+
+  int _parseMinutes(String t) {
+    try {
+      final parsed = DateFormat('h:mm a').parse(t);
+      return parsed.hour * 60 + parsed.minute;
+    } catch (_) { return 0; }
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _checkGracePeriods());
+  }
+
+  void _checkGracePeriods() {
+    final now = DateTime.now();
+    final fmt = DateFormat('h:mm a');
+    for (final b in _blocks) {
+      if (b.isCompleted) continue;
+      try {
+        final start = fmt.parse(b.startTime);
+        final end = fmt.parse(b.endTime);
+        final startDt = DateTime(now.year, now.month, now.day, start.hour, start.minute);
+        final endDt = DateTime(now.year, now.month, now.day, end.hour, end.minute);
+        final diffToStart = startDt.difference(now).inMinutes;
+        final diffToEnd = endDt.difference(now).inMinutes;
+
+        // 5 min before start
+        if (diffToStart >= 4 && diffToStart <= 5) {
+          _sendNotif(
+            'sdes_grace_start_${b.id}',
+            '⏰ Starting Soon: ${b.title}',
+            'Your focus session starts in 5 minutes. Prepare yourself!',
+            SDESNotifChannel.schedule,
+          );
+        }
+        // 5 min before end
+        if (diffToEnd >= 4 && diffToEnd <= 5) {
+          _sendNotif(
+            'sdes_grace_end_${b.id}',
+            '🔥 Last 5 Minutes: ${b.title}',
+            'Last 5 minutes! Lock in and finish strong.',
+            SDESNotifChannel.schedule,
+          );
+        }
+        // Auto-complete when session ends
+        if (now.isAfter(endDt) && !b.isCompleted) {
+          b.isCompleted = true;
+          _save();
+          notifyListeners();
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _sendNotif(String tag, String title, String body, SDESNotifChannel channel) async {
+    if (!_notifsReady) return;
+    const androidDetails = AndroidNotificationDetails(
+      'sdes_schedule', 'SDES Schedule',
+      channelDescription: 'Schedule grace period alerts',
+      importance: Importance.high,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+    );
+    await _notifs.show(tag.hashCode.abs() % 10000, title, body, const NotificationDetails(android: androidDetails));
+  }
+
+  Future<void> addBlock(ScheduleBlock block) async {
+    _blocks.add(block);
+    await _scheduleAlarm(block);
+    _blocks.sort((a, x) => _parseMinutes(a.startTime).compareTo(_parseMinutes(x.startTime)));
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> updateBlock(ScheduleBlock block) async {
+    final idx = _blocks.indexWhere((x) => x.id == block.id);
+    if (idx >= 0) {
+      _blocks[idx] = block;
+      await _scheduleAlarm(block);
+      _blocks.sort((a, x) => _parseMinutes(a.startTime).compareTo(_parseMinutes(x.startTime)));
+      await _save();
+      notifyListeners();
+    }
+  }
+
+  Future<void> _scheduleAlarm(ScheduleBlock block) async {
+    try {
+      final fmt = DateFormat('h:mm a');
+      final startTime = fmt.parse(block.startTime);
+      final now = DateTime.now();
+      var scheduledTime = DateTime(now.year, now.month, now.day, startTime.hour, startTime.minute);
+      if (scheduledTime.isBefore(now)) {
+        scheduledTime = scheduledTime.add(const Duration(days: 1));
+      }
+      await _alarmChannel.invokeMethod('scheduleExactAlarm', {
+        'timeMs': scheduledTime.millisecondsSinceEpoch,
+        'requestId': block.id,
+        'title': block.title,
+        'apps': block.blockedApps,
+      });
+    } catch (e) {
+      debugPrint("Error scheduling alarm: $e");
+    }
+  }
+
+  /// Re-arm ALL future alarms — called on every app open (covers reboot/update loss).
+  /// Delegates the actual AlarmManager work to BootCompletedReceiver.rearmAlarms()
+  /// via the native boot method channel.
+  Future<void> rearmAllAlarms() async {
+    try {
+      await _bootChannel.invokeMethod('rearmAlarms');
+      debugPrint('ScheduleProvider: rearmAlarms completed');
+    } catch (e) {
+      debugPrint('ScheduleProvider: rearmAlarms failed: $e');
+    }
+  }
+
+  /// Stop the foreground focus service (if running) — call when user ends session.
+  Future<void> stopFocusService() async {
+    try {
+      await _bootChannel.invokeMethod('stopFocusService');
+    } catch (e) {
+      debugPrint('ScheduleProvider: stopFocusService failed: $e');
+    }
+  }
+
+  Future<void> _cancelAlarm(String blockId) async {
+    try {
+      await _alarmChannel.invokeMethod('cancelAlarm', {'requestId': blockId});
+    } catch (e) {
+      debugPrint("Error cancelling alarm: $e");
+    }
+  }
+
+  /// Reads (and clears) a pending native auto-start payload left by
+  /// ScheduleReceiver when an exact alarm fired while the UI was dead.
+  /// Returns {blockId, title, apps} or null when nothing is pending.
+  Future<Map<String, dynamic>?> consumeAutoStart() async {
+    try {
+      final m = await _alarmChannel
+          .invokeMethod<Map<dynamic, dynamic>>('consumeAutoStart');
+      if (m == null || m['blockId'] == null) return null;
+      return {
+        'blockId': m['blockId']?.toString() ?? '',
+        'title': m['title']?.toString() ?? 'Focus session',
+        'apps': (m['apps'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            <String>[],
+      };
+    } catch (e) {
+      debugPrint("Error consuming auto-start: $e");
+      return null;
+    }
+  }
+
+  Future<void> removeBlock(String id) async {
+    _blocks.removeWhere((b) => b.id == id);
+    await _cancelAlarm(id);
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> deleteBlock(String id) async => removeBlock(id);
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+}
+
+enum SDESNotifChannel { schedule, reminder, alarm }

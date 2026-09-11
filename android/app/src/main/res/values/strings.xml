@@ -1,0 +1,5 @@
+<resources>
+    <string name="accessibility_service_description">SDES Companion needs this permission to detect and block distracting apps during your focus sessions.</string>
+    <string name="device_admin_summary">SDES Companion Device Admin - protects your focus session</string>
+    <string name="device_admin_description">Prevents app uninstallation and manages focus restrictions</string>
+</resources>

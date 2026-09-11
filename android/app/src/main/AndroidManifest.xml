@@ -1,0 +1,134 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Overlay (draw over other apps — block overlay, floating bubble) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Exact alarm scheduling -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Re-arm alarms on boot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Headless foreground service (ScheduleForegroundService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- App usage stats for reports / focus score -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- Notifications (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Vibration for alarm / reminder alerts -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Keep CPU alive while headless service is running (no screen needed) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:label="SDES"
+        android:name="${applicationName}"
+        android:icon="@mipmap/launcher_icon">
+
+        <!-- ═══════════════════════ MAIN ACTIVITY ══════════════════════════ -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <!-- Flutter plugin registration -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <!-- ═══════════════════════ ACCESSIBILITY SERVICE ══════════════════ -->
+        <!-- BlockerService: detects blocked apps opening and shows overlay -->
+        <service
+            android:name=".BlockerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- ═══════════════════════ BLOCK OVERLAY ══════════════════════════ -->
+        <!-- BlockOverlayActivity: shown when a blocked app is detected.
+             singleInstance: only one instance, reused across accessibility events. -->
+        <activity
+            android:name=".BlockOverlayActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:launchMode="singleInstance"
+            android:showOnLockScreen="true"
+            android:turnScreenOn="false" />
+
+        <!-- ═══════════════════════ FOREGROUND SERVICE ═════════════════════ -->
+        <!-- ScheduleForegroundService: headless session runner.
+             Replaces startActivity() from ScheduleReceiver — no screen wake. -->
+        <service
+            android:name=".ScheduleForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- ═══════════════════════ BROADCAST RECEIVERS ════════════════════ -->
+
+        <!-- ScheduleReceiver: fired by AlarmManager when a session starts.
+             Must be exported=true for AlarmManager to fire it on Android 12+. -->
+        <receiver
+            android:name=".ScheduleReceiver"
+            android:exported="true">
+        </receiver>
+
+        <!-- BootCompletedReceiver: re-arms alarms after device reboot.
+             Without this, all AlarmManager alarms are lost on reboot. -->
+        <receiver
+            android:name=".BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
+
+        <!-- ═══════════════════════ DEVICE ADMIN ══════════════════════════ -->
+        <!-- RegainDeviceAdminReceiver: enables DevicePolicyManager.lockNow()
+             which is how BlockOverlayActivity locks the screen. -->
+        <receiver
+            android:name=".RegainDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.DEVICE_ADMIN_DISABLE_REQUESTED" />
+                <action android:name="android.app.action.DEVICE_ADMIN_DISABLED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin_config" />
+        </receiver>
+
+        <!-- ═══════════════════════ NOTIFICATION LISTENER ══════════════════ -->
+        <!-- RegainNotificationListener: reads notifications to suppress
+             distracting alerts during focus sessions. -->
+        <service
+            android:name=".RegainNotificationListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+    </application>
+</manifest>
