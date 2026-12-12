@@ -472,9 +472,9 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.28),
+          color: const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withOpacity(0.12)),
+          border: Border.all(color: SDESColors.cardBorder),
         ),
         child: Row(
           children: [

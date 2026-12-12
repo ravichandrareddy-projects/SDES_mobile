@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -16,8 +15,6 @@ import 'schedule_screen.dart';
 import 'focus_screen.dart';
 import 'app_restrictions_screen.dart';
 import 'more_screen.dart';
-import 'reminders_screen.dart';
-import 'alarm_config_screen.dart';
 import 'schedule_detail_screen.dart';
 import 'ai_schedule_bridge_sheet.dart';
 
@@ -38,7 +35,6 @@ class _MainNavigationState extends State<MainNavigation>
   final List<Widget> _screens = const [
     TodayScreen(),
     ScheduleScreen(),
-    FocusScreen(),
     AppRestrictionsScreen(),
     MoreScreen(),
   ];
@@ -80,6 +76,9 @@ class _MainNavigationState extends State<MainNavigation>
 
     appState.attachSyncCallbacks(
       isBlocking: () => focus.state == FocusState.running,
+      mobileAppsProvider: () => settings.blockedApps
+          .map((a) => {'name': a.name, 'packageName': a.packageName})
+          .toList(),
       onSnapshot: (snap) {
         if (!mounted) return;
         final blockPkgs = settings.activeBlockedPackages;
@@ -252,15 +251,12 @@ class _MainNavigationState extends State<MainNavigation>
         if (_fabOpen)
           GestureDetector(
             onTap: _closeFab,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-              child: Container(color: Colors.black.withOpacity(0.42)),
-            ),
+            child: Container(color: const Color(0xFF0F172A).withOpacity(0.28)),
           ),
-        // Floating curved glass Speed Dial FAB
+        // Floating crisp Daylight Speed Dial FAB
         Positioned(
           right: 20,
-          bottom: 92 + bottomPad,
+          bottom: 94 + bottomPad,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
@@ -269,7 +265,7 @@ class _MainNavigationState extends State<MainNavigation>
                 _SpeedDialItem(
                   label: 'Generate with AI',
                   icon: Icons.auto_awesome_rounded,
-                  color: SDESColors.cyanLight,
+                  color: SDESColors.cyan,
                   scale: _fabScale,
                   onTap: () {
                     _closeFab();
@@ -278,9 +274,23 @@ class _MainNavigationState extends State<MainNavigation>
                 ),
                 const SizedBox(height: 10),
                 _SpeedDialItem(
+                  label: 'Focus Timer',
+                  icon: Icons.timer_rounded,
+                  color: SDESColors.emerald,
+                  scale: _fabScale,
+                  onTap: () {
+                    _closeFab();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const FocusScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _SpeedDialItem(
                   label: 'New Block',
                   icon: Icons.calendar_today_rounded,
-                  color: SDESColors.violetLight,
+                  color: SDESColors.violet,
                   scale: _fabScale,
                   onTap: () {
                     _closeFab();
@@ -290,63 +300,28 @@ class _MainNavigationState extends State<MainNavigation>
                     );
                   },
                 ),
-                const SizedBox(height: 10),
-                _SpeedDialItem(
-                  label: 'Reminders',
-                  icon: Icons.notifications_active_rounded,
-                  color: SDESColors.emerald,
-                  scale: _fabScale,
-                  onTap: () {
-                    _closeFab();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const RemindersScreen()),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SpeedDialItem(
-                  label: 'Alarms',
-                  icon: Icons.alarm_rounded,
-                  color: SDESColors.amber,
-                  scale: _fabScale,
-                  onTap: () {
-                    _closeFab();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AlarmConfigScreen()),
-                    );
-                  },
-                ),
                 const SizedBox(height: 14),
               ],
               GestureDetector(
                 onTap: _toggleFab,
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
+                  duration: const Duration(milliseconds: 200),
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: _fabOpen
-                          ? [SDESColors.rose, SDESColors.violet]
-                          : [SDESColors.violet, SDESColors.cyan],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    color: _fabOpen ? SDESColors.rose : SDESColors.ink,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withOpacity(0.32), width: 1.2),
                     boxShadow: [
                       BoxShadow(
-                        color: (_fabOpen ? SDESColors.rose : SDESColors.cyan).withOpacity(0.42),
-                        blurRadius: 20,
-                        offset: const Offset(0, 6),
+                        color: SDESColors.ink.withOpacity(0.26),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
                   child: AnimatedRotation(
                     turns: _fabOpen ? 0.125 : 0,
-                    duration: const Duration(milliseconds: 220),
+                    duration: const Duration(milliseconds: 200),
                     child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
                   ),
                 ),
@@ -385,31 +360,37 @@ class _SpeedDialItem extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC0F172A),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withOpacity(0.16)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: SDESColors.cardBorder),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withOpacity(0.10),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
                     ),
-                    child: Text(label, style: SDESFonts.body(size: 13, weight: FontWeight.w600)),
-                  ),
+                  ],
                 ),
+                child: Text(label, style: SDESFonts.body(size: 13, weight: FontWeight.w700, color: SDESColors.ink)),
               ),
               const SizedBox(width: 10),
               Container(
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [color.withOpacity(0.32), color.withOpacity(0.14)],
-                  ),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: color.withOpacity(0.55)),
+                  border: Border.all(color: color.withOpacity(0.38)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withOpacity(0.08),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
                 child: Icon(icon, color: color, size: 20),
               ),

@@ -58,6 +58,7 @@ class DesktopSyncSnapshot {
   final int streak;
   final int violations;
   final String desktopName;
+  final List<String> desktopInstalledApps;
 
   const DesktopSyncSnapshot({
     required this.isActive,
@@ -72,6 +73,7 @@ class DesktopSyncSnapshot {
     this.streak = 0,
     this.violations = 0,
     this.desktopName = 'SDES Desktop',
+    this.desktopInstalledApps = const [],
   });
 }
 
@@ -223,6 +225,7 @@ class DesktopSyncService {
     bool blockingActive = false,
     int newViolations = 0,
     String? blockedAppTarget,
+    List<Map<String, String>>? installedApps,
   }) async {
     final headers = <String, String>{
       'Authorization': 'Bearer ${creds.token}',
@@ -240,6 +243,7 @@ class DesktopSyncService {
               'blockingActive': blockingActive,
               'newViolations': newViolations,
               if (blockedAppTarget != null) 'blockedAppTarget': blockedAppTarget,
+              if (installedApps != null) 'installedApps': installedApps,
             }),
           )
           .timeout(_timeout);
@@ -384,6 +388,8 @@ class DesktopSyncService {
       desktopName: (j['desktopName']?.toString().trim().isNotEmpty ?? false)
           ? j['desktopName'].toString().trim()
           : fallbackName,
+      desktopInstalledApps:
+          ((j['desktopInstalledApps'] as List?) ?? const []).map((e) => e.toString()).toList(),
     );
   }
 }

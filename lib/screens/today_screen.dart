@@ -151,7 +151,7 @@ class TodayScreen extends StatelessWidget {
                                     style: SDESFonts.body(
                                       size: 12,
                                       weight: FontWeight.w600,
-                                      color: const Color(0xFFFDE68A),
+                                      color: SDESColors.amber,
                                     ),
                                   ),
                                 ),
@@ -388,9 +388,9 @@ class _ActiveSessionCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 14),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.32),
+              color: const Color(0xFFF1F5F9),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.10)),
+              border: Border.all(color: SDESColors.cardBorder),
             ),
             child: Column(
               children: [

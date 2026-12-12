@@ -11,15 +11,16 @@ import 'providers/alarm_provider.dart';
 import 'providers/reminder_provider.dart';
 import 'providers/system_permissions_provider.dart';
 import 'providers/device_admin_provider.dart';
+import 'providers/cloud_auth_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
+    statusBarIconBrightness: Brightness.dark,
     systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarIconBrightness: Brightness.dark,
     systemNavigationBarDividerColor: Colors.transparent,
   ));
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -47,11 +48,21 @@ void main() async {
     await systemPermissions.refresh();
   } catch (_) {}
 
+  final focusProvider = FocusProvider();
+  final cloudAuthProvider = CloudAuthProvider();
+  cloudAuthProvider.bindLocalDataSources(
+    downloadedAppsGetter: () => settingsProvider.installedApps
+        .map((a) => {'name': a.name, 'packageName': a.packageName})
+        .toList(),
+    blockingActiveGetter: () => focusProvider.state == FocusState.running,
+  );
+  await cloudAuthProvider.init();
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: appState),
-        ChangeNotifierProvider(create: (_) => FocusProvider()),
+        ChangeNotifierProvider.value(value: focusProvider),
         ChangeNotifierProvider.value(value: scheduleProvider),
         ChangeNotifierProvider.value(value: settingsProvider),
         ChangeNotifierProvider.value(value: userProfile),
@@ -59,6 +70,7 @@ void main() async {
         ChangeNotifierProvider.value(value: reminderProvider),
         ChangeNotifierProvider.value(value: systemPermissions),
         ChangeNotifierProvider(create: (_) => DeviceAdminProvider()),
+        ChangeNotifierProvider.value(value: cloudAuthProvider),
       ],
       child: const SDESApp(),
     ),

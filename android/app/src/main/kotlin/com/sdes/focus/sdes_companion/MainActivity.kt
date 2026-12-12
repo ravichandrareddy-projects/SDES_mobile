@@ -184,6 +184,9 @@ class MainActivity: FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "getDeviceAttestation" -> {
+                    result.success(buildDeviceAttestation())
+                }
                 else -> result.notImplemented()
             }
         }
@@ -318,6 +321,62 @@ class MainActivity: FlutterActivity() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun buildDeviceAttestation(): Map<String, Any> {
+        val pm = packageManager
+        val hasTouchscreen = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+        val hasTelephony = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY)
+        val rawFingerprint = "${Build.FINGERPRINT}|${Build.BOARD}|${Build.HARDWARE}|${Build.MODEL}"
+        val androidId = try {
+            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+        val fpHash = try {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            md.digest("$rawFingerprint|$androidId".toByteArray())
+                .joinToString("") { "%02x".format(it) }
+                .take(24)
+        } catch (_: Exception) {
+            rawFingerprint.hashCode().toString()
+        }
+
+        val combined = listOf(
+            Build.FINGERPRINT,
+            Build.MODEL,
+            Build.MANUFACTURER,
+            Build.BRAND,
+            Build.DEVICE,
+            Build.PRODUCT,
+            Build.HARDWARE
+        ).joinToString(" ").lowercase()
+
+        val isEmulator = combined.contains("generic") ||
+            combined.contains("unknown") ||
+            combined.contains("emulator") ||
+            combined.contains("sdk_gphone") ||
+            combined.contains("goldfish") ||
+            combined.contains("ranchu") ||
+            combined.contains("genymotion") ||
+            combined.contains("vbox") ||
+            Build.MODEL.contains("Android SDK built for", ignoreCase = true)
+
+        return mapOf(
+            "platform" to "android",
+            "deviceType" to "mobile",
+            "manufacturer" to (Build.MANUFACTURER ?: ""),
+            "brand" to (Build.BRAND ?: ""),
+            "model" to (Build.MODEL ?: ""),
+            "device" to (Build.DEVICE ?: ""),
+            "hardware" to (Build.HARDWARE ?: ""),
+            "sdkInt" to Build.VERSION.SDK_INT,
+            "isPhysicalDevice" to !isEmulator,
+            "hasTouchscreen" to hasTouchscreen,
+            "hasTelephony" to hasTelephony,
+            "hasAccessibilityBlocker" to isAccessibilityServiceEnabled(this, BlockerService::class.java),
+            "fingerprintHash" to fpHash
+        )
     }
 
     private fun hasUsageAccess(): Boolean {

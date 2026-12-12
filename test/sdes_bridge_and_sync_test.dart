@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sdes_companion/services/desktop_sync_service.dart';
 import 'package:sdes_companion/services/ai_schedule_bridge.dart';
+import 'package:sdes_companion/config/firebase_config.dart';
+import 'package:sdes_companion/services/mobile_device_verifier.dart';
 
 void main() {
   group('DesktopSyncService pairing parser', () {
@@ -55,6 +57,7 @@ void main() {
         dailyHoursNote: '4 hours/day (2h morning, 2h evening)',
       );
       expect(prompt, contains('Kimi'));
+      expect(prompt, contains('Strict Discipline Enforcement System'));
       expect(prompt, contains('SDES_SCHEDULE_V1'));
       expect(prompt, contains('Python, Core Java'));
       expect(prompt, contains('laptop_strict'));
@@ -114,6 +117,65 @@ Hope this helps!
       final b1 = plan.blocks[1];
       expect(b1.isLaptopStrict, isFalse);
       expect(b1.mobileAllowedApps, ['com.anki.droid']);
+    });
+  });
+
+  group('Firebase config & genuine mobile verifier', () {
+    test('parses Firebase Console JS snippet cleanly', () {
+      const snippet = '''
+        const firebaseConfig = {
+          apiKey: "AIzaSyTestKey123",
+          authDomain: "sdes-demo.firebaseapp.com",
+          projectId: "sdes-demo",
+          measurementId: "G-TEST12345"
+        };
+      ''';
+      final cfg = SDESFirebaseConfig.parseSnippet(snippet);
+      expect(cfg, isNotNull);
+      expect(cfg!.isConfigured, isTrue);
+      expect(cfg.apiKey, 'AIzaSyTestKey123');
+      expect(cfg.projectId, 'sdes-demo');
+      expect(cfg.measurementId, 'G-TEST12345');
+    });
+
+    test('verifies physical Android phone and rejects emulators/non-mobile peers', () {
+      final realPhone = MobileDeviceVerifier.evaluateFromRaw({
+        'platform': 'android',
+        'deviceType': 'mobile',
+        'manufacturer': 'motorola',
+        'brand': 'motorola',
+        'model': 'motorola edge 60 fusion',
+        'device': 'scout',
+        'hardware': 'qcom',
+        'sdkInt': 37,
+        'isPhysicalDevice': true,
+        'hasTouchscreen': true,
+        'hasTelephony': true,
+        'hasAccessibilityBlocker': true,
+        'fingerprintHash': 'abcdef0123456789abcdef',
+      });
+      expect(realPhone.verified, isTrue);
+      expect(realPhone.trustScore, greaterThanOrEqualTo(90));
+
+      final emulator = MobileDeviceVerifier.evaluateFromRaw({
+        'platform': 'android',
+        'deviceType': 'mobile',
+        'manufacturer': 'Google',
+        'model': 'sdk_gphone64_x86_64',
+        'hardware': 'ranchu',
+        'sdkInt': 35,
+        'isPhysicalDevice': false,
+        'hasTouchscreen': true,
+        'fingerprintHash': '1234567890abcdef',
+      });
+      expect(emulator.verified, isFalse);
+
+      final desktopSpoof = MobileDeviceVerifier.evaluateFromRaw({
+        'platform': 'windows',
+        'deviceType': 'desktop',
+        'isPhysicalDevice': true,
+      });
+      expect(desktopSpoof.verified, isFalse);
     });
   });
 }

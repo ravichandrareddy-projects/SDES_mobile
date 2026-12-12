@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:installed_apps/installed_apps.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class BlockedApp {
@@ -86,8 +87,13 @@ class SettingsProvider extends ChangeNotifier {
   String _serverIp = '';
   int _serverPort = 4721;
   bool _autoSync = true;
+  bool _scanningApps = false;
+  bool _appsScanned = false;
 
   List<BlockedApp> get blockedApps => _blockedApps;
+  List<BlockedApp> get installedApps => _blockedApps;
+  bool get scanningApps => _scanningApps;
+  bool get appsScanned => _appsScanned;
   bool get darkMode => _darkMode;
   bool get ambientAnimations => _ambientAnimations;
   bool get hapticFeedback => _hapticFeedback;
@@ -162,6 +168,83 @@ class SettingsProvider extends ChangeNotifier {
     await prefs.setBool('sdes_lockscreen_cd', _lockscreenCountdown);
     await prefs.setBool('sdes_ambient_anim', _ambientAnimations);
     await prefs.setBool('sdes_haptic', _hapticFeedback);
+  }
+
+  /// Scans all downloaded (non-system) Android apps in the background during
+  /// startup/onboarding — apps only (no files/media) — and merges them into the
+  /// App Shield list while preserving any existing user block toggles.
+  Future<void> scanInstalledAppsInBackground({bool force = false}) async {
+    if (_scanningApps || (_appsScanned && !force)) return;
+    _scanningApps = true;
+    notifyListeners();
+    try {
+      // excludeSystemApps = true, withIcon = false (fast background catalog)
+      final installed = await InstalledApps.getInstalledApps(true, false);
+      final byPkg = <String, BlockedApp>{
+        for (final a in _blockedApps) a.packageName: a,
+      };
+      const defaultDistracting = <String>{
+        'com.instagram.android',
+        'com.google.android.youtube',
+        'com.zhiliaoapp.musically',
+        'com.twitter.android',
+        'com.reddit.frontpage',
+        'com.snapchat.android',
+        'com.facebook.katana',
+      };
+
+      for (final app in installed) {
+        final pkg = app.packageName.trim();
+        if (pkg.isEmpty || pkg == 'com.sdes.focus.sdes_companion') continue;
+        final label = app.name.trim().isEmpty ? pkg : app.name.trim();
+        if (!byPkg.containsKey(pkg)) {
+          final isDistraction = defaultDistracting.contains(pkg);
+          byPkg[pkg] = BlockedApp(
+            name: label,
+            packageName: pkg,
+            iconType: _inferIconType(pkg),
+            isBlocked: isDistraction,
+            blockDuringFocus: isDistraction,
+          );
+        }
+      }
+
+      // Only keep apps actually installed on device (plus any user-toggled ones)
+      final installedPkgs = installed.map((e) => e.packageName).toSet();
+      final catalog = byPkg.values
+          .where((a) => installedPkgs.contains(a.packageName) || a.isBlocked)
+          .toList()
+        ..sort((a, b) {
+          if (a.isBlocked != b.isBlocked) return a.isBlocked ? -1 : 1;
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+
+      if (catalog.isNotEmpty) {
+        _blockedApps = catalog;
+        await _persist();
+      }
+      _appsScanned = true;
+    } catch (e) {
+      debugPrint('SettingsProvider.scanInstalledAppsInBackground error: $e');
+    } finally {
+      _scanningApps = false;
+      notifyListeners();
+    }
+  }
+
+  String _inferIconType(String pkg) {
+    final p = pkg.toLowerCase();
+    if (p.contains('instagram')) return 'instagram';
+    if (p.contains('youtube')) return 'youtube';
+    if (p.contains('musically') || p.contains('tiktok')) return 'tiktok';
+    if (p.contains('twitter')) return 'twitter';
+    if (p.contains('reddit')) return 'reddit';
+    if (p.contains('netflix')) return 'netflix';
+    if (p.contains('snapchat')) return 'snapchat';
+    if (p.contains('discord')) return 'discord';
+    if (p.contains('whatsapp')) return 'whatsapp';
+    if (p.contains('telegram')) return 'telegram';
+    return '';
   }
 
   void toggleAppBlock(String name) {

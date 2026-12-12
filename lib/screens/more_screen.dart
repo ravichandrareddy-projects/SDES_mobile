@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/app_state.dart';
+import '../providers/cloud_auth_provider.dart';
 import '../providers/system_permissions_provider.dart';
 import 'reminders_screen.dart';
 import 'alarm_config_screen.dart';
@@ -31,11 +32,11 @@ class MoreScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SDESBadge(text: 'SDES COMPANION', color: SDESColors.violetLight, fontSize: 9),
+                  const SDESBadge(text: 'SDES SYNC & TOOLS', color: SDESColors.violet, fontSize: 9),
                   const SizedBox(height: 6),
-                  Text('Command Hub', style: SDESFonts.display(size: 26, weight: FontWeight.w800)),
+                  Text('Sync & Settings', style: SDESFonts.display(size: 26, weight: FontWeight.w800)),
                   Text(
-                    'AI planning, desktop sync, alerts & system shield',
+                    'Desktop pairing, cloud login, AI planner & shield setup',
                     style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
                   ),
                 ],
@@ -53,17 +54,26 @@ class MoreScreen extends StatelessWidget {
                     color: SDESColors.cyanLight,
                     onTap: () => AiScheduleBridgeSheet.open(context),
                   ),
-                  Consumer<AppStateProvider>(
-                    builder: (context, app, _) => _MenuTile(
-                      icon: Icons.devices_rounded,
-                      label: 'Desktop Sync Hub',
-                      subtitle: app.isConnected
-                          ? 'Connected to ${app.desktopName} (${app.serverIp})'
-                          : 'Pair via QR code or LAN IP + Token',
-                      color: app.isConnected ? SDESColors.emerald : SDESColors.violetLight,
-                      trailingBadge: app.isConnected ? 'LIVE' : 'PAIR',
-                      onTap: () => _push(context, const ConnectionCenterScreen()),
-                    ),
+                  Consumer2<AppStateProvider, CloudAuthProvider>(
+                    builder: (context, app, cloud, _) {
+                      final connected = app.isConnected || cloud.isCloudDesktopConnected;
+                      return _MenuTile(
+                        icon: Icons.devices_rounded,
+                        label: 'Desktop Sync & Cloud Login',
+                        subtitle: app.isConnected
+                            ? 'LAN Connected to ${app.desktopName} (${app.serverIp})'
+                            : (cloud.isCloudDesktopConnected
+                                ? 'Cloud Verified with ${cloud.connectedDesktop!.deviceName}'
+                                : (cloud.isSignedIn
+                                    ? 'Signed in as ${cloud.user!.email} • Pair LAN or wait for PC'
+                                    : 'Option 1: Wi-Fi LAN QR  •  Option 2: Same-Gmail Cloud')),
+                        color: connected ? SDESColors.emerald : SDESColors.violetLight,
+                        trailingBadge: app.isConnected
+                            ? 'LAN'
+                            : (cloud.isCloudDesktopConnected ? 'CLOUD' : 'PAIR'),
+                        onTap: () => _push(context, const ConnectionCenterScreen()),
+                      );
+                    },
                   ),
                   _MenuTile(
                     icon: Icons.flash_on_rounded,

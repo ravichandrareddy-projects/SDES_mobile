@@ -132,6 +132,8 @@ class AiScheduleBridge {
     List<String> selectedTopics = const [],
     String dailyHoursNote = '',
     String customNote = '',
+    List<String> desktopApps = const [],
+    List<String> mobileApps = const [],
   }) {
     final lines = <String>[];
     if (selectedTopics.isNotEmpty) {
@@ -145,56 +147,66 @@ class AiScheduleBridge {
     }
 
     final contextSection = lines.isNotEmpty
-        ? '\nHere is what I already shared from SDES:\n${lines.join('\n')}\n'
-        : '\n(I have not shared my daily routine yet — please start by asking me right away!)\n';
+        ? '\nOptional notes the user already provided:\n${lines.join('\n')}\n(Still ask any missing questions about their daily routine, exact time slots, and laptop vs. mobile rules before building plans.)\n'
+        : '\nThe user has NOT provided their routine or goals yet — start STEP 1 right now!\n';
+
+    final invLines = <String>[
+      '- Default SDES Browser: Google Chrome (chrome.exe / google-chrome)',
+      if (desktopApps.isNotEmpty)
+        '- Desktop Installed Apps (${desktopApps.length}): ${desktopApps.take(80).join(', ')}',
+      if (mobileApps.isNotEmpty)
+        '- Mobile Downloaded Apps (${mobileApps.length}): ${mobileApps.take(80).join(', ')}',
+    ];
+    final inventorySection =
+        '\nCONNECTED DEVICE APP INVENTORY (choose allowed_apps and mobile_allowed_apps ONLY from these real installed apps — everything else will be strictly blocked by SDES):\n${invLines.join('\n')}\n';
 
     return '''
-You are acting as the official AI Schedule Planner for the SDES (Structured Daily Execution System) app.
+You are acting as the AI Schedule Coach for the SDES (Strict Discipline Enforcement System) app.
 
 Why I am here:
-SDES is an indie focus & enforcement app that does not bundle a paid built-in AI API yet due to budget constraints, so it redirected me here and I chose $llmName as my main core LLM.
+SDES is an indie focus & distraction-blocking app that does not bundle a paid AI API yet due to budget constraints, so it redirected me here and I chose $llmName as my core planner.
 
-Please follow these 3 steps strictly:
+CRITICAL RULE FOR YOUR FIRST REPLY:
+- Do NOT generate a schedule and do NOT output any JSON yet!
+- First, greet me briefly, confirm you received my connected Laptop + Mobile installed apps list, and IMMEDIATELY ask me:
+  1. What subjects, skills, or work I want to focus on today/this week
+  2. My daily routine & exact available time slots (morning, afternoon, evening, breaks)
+  3. Which sessions require my laptop (where SDES should STRICTLY lock my phone) vs. which sessions allow mobile study
+- Wait for my answers before proposing any schedule.
 
-STEP 1 — Quick Routine Discovery:
-- If I haven't given you my full daily routine yet, IMMEDIATELY ask me:
-  1. What subjects/skills/work I want to focus on (e.g., Python, Generative AI, Core Java, DSA, etc.)
-  2. My available hours & slots (e.g., 4 hours/day: 2h morning + 2h evening)
-  3. Which blocks require my laptop (so SDES will STRICTLY lock my mobile phone during those blocks) vs. which blocks allow mobile study.
-- Wait for my reply if anything important is missing.
+STEP 2 — Propose 2 to 3 Different Plans (only AFTER I answer):
+- Give me 2 to 3 distinct schedule options in plain, readable text so I can compare, tweak, and pick my favorite plan.
 
-STEP 2 — Give Me 2 to 3 Different Schedule Plans:
-- Once you know my routine, propose 2 to 3 different schedule plans (e.g., Plan A: Deep Focus, Plan B: Balanced Split, Plan C: Project-Heavy) so I can pick one or ask for adjustments.
-
-STEP 3 — Final Copy-Paste SDES Enforcement JSON:
-- When I pick a plan, output ONE clean fenced ```json block using this EXACT schema so SDES can block EVERYTHING except the whitelisted apps, websites, and files:
+STEP 3 — Final SDES Import JSON (only AFTER I pick a plan):
+- Once I choose a plan, output ONE fenced ```json block matching this exact field schema (replace all <placeholders> with my real plan and pick exact app names from my Connected Device App Inventory below):
 
 ```json
 {
   "schema": "SDES_SCHEDULE_V1",
-  "plan_name": "My Focused Study Plan",
+  "plan_name": "<chosen plan name>",
   "blocks": [
     {
-      "task_name": "Python Core & Practice",
-      "start_time": "07:00",
-      "end_time": "09:00",
-      "category": "Coding",
-      "device_mode": "laptop_strict",
-      "allowed_apps": ["vscode", "pycharm", "terminal", "chrome"],
-      "allowed_websites": ["w3schools.com", "docs.python.org", "youtube.com/results?search_query=python"],
-      "allowed_files": ["python_notes.pdf", "*.py"],
-      "mobile_allowed_apps": [],
-      "subtasks": ["Review functions & OOP", "Solve 3 practice problems"]
+      "task_name": "<block title>",
+      "start_time": "HH:mm",
+      "end_time": "HH:mm",
+      "category": "<Deep Work | Coding | Learning | Review | Break>",
+      "device_mode": "<laptop_strict | mobile_allowed | both>",
+      "allowed_apps": ["<pick exact desktop apps from inventory>"],
+      "allowed_websites": ["<only domains or URLs needed for this block>"],
+      "allowed_files": ["<only file names, extensions, or folders needed>"],
+      "mobile_allowed_apps": ["<empty [] when laptop_strict, else exact mobile package names from inventory>"],
+      "subtasks": ["<short milestone 1>", "<short milestone 2>"]
     }
   ]
 }
 ```
 
-STRICT RULES:
+Schema rules for Step 3:
 - Use 24-hour "HH:mm" for "start_time" and "end_time".
-- Set "device_mode" to "laptop_strict" when I am coding/working on my laptop (mobile phone is NOT allowed — keep "mobile_allowed_apps": []), "mobile_allowed" when mobile study is ok, or "both".
-- Include realistic "allowed_apps", "allowed_websites", and "allowed_files" for EVERY block so SDES blocks all distractions automatically.
-$contextSection''';
+- Keep Google Chrome as the default browser when web docs/tutorials are needed.
+- Set "device_mode" to "laptop_strict" whenever the block is laptop-only (keep "mobile_allowed_apps": [] so the phone stays strictly locked), "mobile_allowed" for phone study, or "both".
+- Pick ONLY the exact apps from the inventory below — SDES blocks every other app on both laptop and phone automatically.
+$inventorySection$contextSection''';
   }
 
   static String _normalizeTime24h(dynamic raw) {

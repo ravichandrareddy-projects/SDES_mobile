@@ -1,0 +1,12 @@
+{
+  "_readme": "SDES (Strict Discipline Enforcement System) - Single Centralized Firebase Configuration. Paste your Firebase Web App keys from Firebase Console -> Project Settings -> General -> Your apps, then run .\\apply_firebase_config.ps1 to sync both Desktop (Windows/Linux) and Android Mobile.",
+  "apiKey": "",
+  "authDomain": "",
+  "projectId": "",
+  "storageBucket": "",
+  "messagingSenderId": "",
+  "appId": "",
+  "measurementId": "",
+  "analyticsApiSecret": "",
+  "googleWebClientId": ""
+}

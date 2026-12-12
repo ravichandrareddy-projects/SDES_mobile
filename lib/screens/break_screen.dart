@@ -141,7 +141,7 @@ class BreakScreen extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     'Strict enforcement resumes automatically when break ends.',
-                                    style: SDESFonts.body(size: 12, color: const Color(0xFFFDE68A)),
+                                    style: SDESFonts.body(size: 12, color: SDESColors.amber),
                                   ),
                                 ),
                               ],

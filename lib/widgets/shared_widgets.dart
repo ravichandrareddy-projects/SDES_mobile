@@ -1,10 +1,9 @@
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/sdes_theme.dart';
 
-/// True Liquid Glass card matching SDES Desktop:
-/// BackdropFilter blur + translucent layered gradient + top specular edge sheen + curved rim.
+/// Clean elevated Daylight Focus card (pure white surface, soft shadow, hairline border).
+/// Replaces heavy translucent dark glass boxes with crisp, readable, live surfaces.
 class GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets? padding;
@@ -26,7 +25,7 @@ class GlassCard extends StatelessWidget {
     this.borderRadius = 22,
     this.gradientColors,
     this.elevation,
-    this.blurSigma = 16,
+    this.blurSigma = 0,
     this.glowColor,
     this.onTap,
   });
@@ -34,91 +33,62 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(borderRadius);
-    final rimColor = borderColor ?? SDESColors.glassRim;
+    final rimColor = borderColor ?? SDESColors.cardBorder;
+    final hasCustomLightTint = gradientColors != null && gradientColors!.length >= 2;
 
     final card = Container(
       margin: margin,
       decoration: BoxDecoration(
         borderRadius: radius,
+        color: hasCustomLightTint ? null : Colors.white,
+        gradient: hasCustomLightTint
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gradientColors!,
+              )
+            : null,
+        border: Border.all(color: rimColor, width: 1.1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.36),
-            blurRadius: (elevation ?? 10) * 2.2,
-            offset: const Offset(0, 8),
+            color: const Color(0xFF0F172A).withOpacity(0.06),
+            blurRadius: (elevation ?? 10) * 1.8,
+            offset: const Offset(0, 6),
           ),
           if (glowColor != null)
             BoxShadow(
-              color: glowColor!.withOpacity(0.18),
-              blurRadius: 24,
+              color: glowColor!.withOpacity(0.14),
+              blurRadius: 20,
               spreadRadius: -2,
+              offset: const Offset(0, 6),
             ),
         ],
       ),
       child: ClipRRect(
         borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: gradientColors ??
-                    [
-                      const Color(0xFF172342).withOpacity(0.62),
-                      const Color(0xFF0C1326).withOpacity(0.54),
-                    ],
-              ),
-              border: Border.all(color: rimColor, width: 1.1),
-            ),
-            child: Stack(
-              children: [
-                // Subtle top-edge specular glass reflection
-                Positioned(
-                  top: 0,
-                  left: 16,
-                  right: 16,
-                  height: 1.2,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Colors.white.withOpacity(0.0),
-                          Colors.white.withOpacity(0.26),
-                          Colors.white.withOpacity(0.0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: padding ?? const EdgeInsets.all(16),
-                  child: child,
-                ),
-              ],
-            ),
-          ),
+        child: Padding(
+          padding: padding ?? const EdgeInsets.all(16),
+          child: child,
         ),
       ),
     );
 
     if (onTap == null) return card;
-    return _TactileGlassPress(onTap: onTap!, child: card);
+    return _TactilePress(onTap: onTap!, child: card);
   }
 }
 
-/// Tactile micro-scale wrapper for glass buttons & cards.
-class _TactileGlassPress extends StatefulWidget {
+/// Tactile micro-scale wrapper for buttons & interactive cards.
+class _TactilePress extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
-  const _TactileGlassPress({required this.child, required this.onTap});
+  const _TactilePress({required this.child, required this.onTap});
 
   @override
-  State<_TactileGlassPress> createState() => _TactileGlassPressState();
+  State<_TactilePress> createState() => _TactilePressState();
 }
 
-class _TactileGlassPressState extends State<_TactileGlassPress> {
+class _TactilePressState extends State<_TactilePress> {
   bool _pressed = false;
 
   @override
@@ -139,7 +109,7 @@ class _TactileGlassPressState extends State<_TactileGlassPress> {
   }
 }
 
-/// Curved frosted glass icon button for headers and toolbars.
+/// Clean circular/squircle elevated icon button for headers and toolbars.
 class GlassIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
@@ -154,49 +124,43 @@ class GlassIconButton extends StatelessWidget {
     this.onTap,
     this.iconColor,
     this.tintColor,
-    this.size = 40,
+    this.size = 42,
     this.iconSize = 18,
   });
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(14);
-    final tint = tintColor ?? Colors.white;
-    return _TactileGlassPress(
+    final bg = tintColor != null ? tintColor!.withOpacity(0.12) : Colors.white;
+    final border = tintColor != null ? tintColor!.withOpacity(0.32) : SDESColors.cardBorder;
+    return _TactilePress(
       onTap: onTap,
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  tint.withOpacity(tintColor != null ? 0.22 : 0.10),
-                  tint.withOpacity(tintColor != null ? 0.10 : 0.04),
-                ],
-              ),
-              border: Border.all(
-                color: tintColor != null
-                    ? tintColor!.withOpacity(0.42)
-                    : Colors.white.withOpacity(0.15),
-                width: 1,
-              ),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          color: bg,
+          border: Border.all(color: border, width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withOpacity(0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
             ),
-            child: Icon(icon, size: iconSize, color: iconColor ?? SDESColors.textPrimary),
-          ),
+          ],
+        ),
+        child: Icon(
+          icon,
+          size: iconSize,
+          color: iconColor ?? (tintColor ?? SDESColors.textPrimary),
         ),
       ),
     );
   }
 }
 
-/// Frosted curved glass selectable chip.
+/// Crisp selectable pill chip.
 class GlassChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -208,7 +172,7 @@ class GlassChip extends StatelessWidget {
     super.key,
     required this.label,
     this.selected = false,
-    this.accent = SDESColors.cyanLight,
+    this.accent = SDESColors.ink,
     this.icon,
     this.onTap,
   });
@@ -216,54 +180,53 @@ class GlassChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(999);
-    return _TactileGlassPress(
+    return _TactilePress(
       onTap: onTap,
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: selected
-                    ? [accent.withOpacity(0.32), accent.withOpacity(0.14)]
-                    : [Colors.white.withOpacity(0.08), Colors.white.withOpacity(0.03)],
-              ),
-              border: Border.all(
-                color: selected ? accent.withOpacity(0.75) : Colors.white.withOpacity(0.13),
-                width: selected ? 1.25 : 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 14, color: selected ? accent : SDESColors.textMuted),
-                  const SizedBox(width: 6),
-                ],
-                Text(
-                  label,
-                  style: SDESFonts.body(
-                    size: 12,
-                    weight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? accent : SDESColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          color: selected ? SDESColors.ink : Colors.white,
+          border: Border.all(
+            color: selected ? SDESColors.ink : SDESColors.cardBorder,
+            width: 1.1,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withOpacity(selected ? 0.14 : 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 14, color: selected ? Colors.white : SDESColors.textMuted),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: SDESFonts.body(
+                  size: 12,
+                  weight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: selected ? Colors.white : SDESColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Luminous frosted glass badge.
+/// Crisp status pill badge with soft tinted background and high-contrast ink.
 class SDESBadge extends StatelessWidget {
   final String text;
   final Color color;
@@ -273,23 +236,19 @@ class SDESBadge extends StatelessWidget {
   const SDESBadge({
     super.key,
     required this.text,
-    this.color = SDESColors.cyanLight,
-    this.fontSize = 9,
+    this.color = SDESColors.cyan,
+    this.fontSize = 9.5,
     this.pulsing = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [color.withOpacity(0.20), color.withOpacity(0.08)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: color.withOpacity(0.11),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withOpacity(0.45), width: 1),
+        border: Border.all(color: color.withOpacity(0.28), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -304,7 +263,7 @@ class SDESBadge extends StatelessWidget {
               size: fontSize,
               weight: FontWeight.w700,
               color: color,
-              letterSpacing: 0.7,
+              letterSpacing: 0.5,
             ),
           ),
         ],
@@ -352,7 +311,6 @@ class _PulsingDotState extends State<_PulsingDot> with SingleTickerProviderState
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: widget.color,
-            boxShadow: [BoxShadow(color: widget.color.withOpacity(0.7), blurRadius: 6)],
           ),
         ),
       ),
@@ -360,7 +318,7 @@ class _PulsingDotState extends State<_PulsingDot> with SingleTickerProviderState
   }
 }
 
-/// Circular progress ring with soft ambient aura.
+/// Clean circular progress ring on crisp white disc.
 class CircularProgressRing extends StatelessWidget {
   final double progress;
   final double size;
@@ -374,13 +332,13 @@ class CircularProgressRing extends StatelessWidget {
   const CircularProgressRing({
     super.key,
     required this.progress,
-    this.size = 220,
-    this.strokeWidth = 10,
+    this.size = 216,
+    this.strokeWidth = 12,
     required this.centerText,
     this.subText = 'remaining',
     this.labelText = '',
-    this.startColor = SDESColors.cyanLight,
-    this.endColor = SDESColors.violet,
+    this.startColor = SDESColors.emeraldBright,
+    this.endColor = SDESColors.cyan,
   });
 
   @override
@@ -392,19 +350,19 @@ class CircularProgressRing extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Soft glass disc behind timer
           Container(
-            width: size - strokeWidth * 2.2,
-            height: size - strokeWidth * 2.2,
+            width: size - strokeWidth * 2.1,
+            height: size - strokeWidth * 2.1,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  startColor.withOpacity(0.10),
-                  const Color(0xFF0C1429).withOpacity(0.65),
-                ],
-              ),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withOpacity(0.06),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
           ),
           CustomPaint(
@@ -431,18 +389,18 @@ class CircularProgressRing extends StatelessWidget {
                       size: 9,
                       weight: FontWeight.w700,
                       color: SDESColors.textMuted,
-                      letterSpacing: 1.2,
+                      letterSpacing: 1.1,
                     ),
                   ),
                 const SizedBox(height: 4),
                 Text(
                   centerText,
                   textAlign: TextAlign.center,
-                  style: SDESFonts.mono(
+                  style: SDESFonts.display(
                     size: 32,
                     weight: FontWeight.w800,
                     color: SDESColors.textPrimary,
-                    height: 1.1,
+                    height: 1.08,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -450,7 +408,7 @@ class CircularProgressRing extends StatelessWidget {
                   subText,
                   textAlign: TextAlign.center,
                   style: SDESFonts.body(
-                    size: 11,
+                    size: 11.5,
                     weight: FontWeight.w500,
                     color: SDESColors.textMuted,
                   ),
@@ -485,7 +443,7 @@ class _RingPainter extends CustomPainter {
     final trackPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
-      ..color = Colors.white.withOpacity(0.08);
+      ..color = const Color(0xFFE2E8F0);
     canvas.drawCircle(center, radius, trackPaint);
 
     if (progress <= 0) return;
@@ -504,13 +462,6 @@ class _RingPainter extends CustomPainter {
       ..shader = gradient.createShader(rect);
 
     canvas.drawArc(rect, -math.pi / 2, sweep, false, progressPaint);
-
-    final glowPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth + 6
-      ..color = startColor.withOpacity(0.18)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-    canvas.drawArc(rect, -math.pi / 2, sweep, false, glowPaint);
   }
 
   @override
@@ -526,7 +477,7 @@ class SDESStatusBar extends StatelessWidget {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-/// Floating Curved Liquid Glass Navigation Dock.
+/// Crisp floating white 4-tab Daylight Focus navigation dock.
 class SDESBottomNav extends StatelessWidget {
   final int currentIndex;
   final Function(int) onTap;
@@ -534,116 +485,79 @@ class SDESBottomNav extends StatelessWidget {
   const SDESBottomNav({super.key, required this.currentIndex, required this.onTap});
 
   static const _items = [
-    (icon: Icons.home_rounded, label: 'Home'),
+    (icon: Icons.wb_sunny_rounded, label: 'Today'),
     (icon: Icons.calendar_month_rounded, label: 'Schedule'),
-    (icon: Icons.timer_rounded, label: 'Focus'),
-    (icon: Icons.shield_rounded, label: 'Apps'),
-    (icon: Icons.grid_view_rounded, label: 'More'),
+    (icon: Icons.shield_rounded, label: 'Shield'),
+    (icon: Icons.sync_rounded, label: 'Sync'),
   ];
 
   @override
   Widget build(BuildContext context) {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(12, bottomPad + 6)),
+      padding: EdgeInsets.fromLTRB(18, 0, 18, math.max(12, bottomPad + 6)),
       child: Container(
+        height: 68,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: SDESColors.cardBorder, width: 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.50),
-              blurRadius: 28,
-              offset: const Offset(0, 12),
-            ),
-            BoxShadow(
-              color: SDESColors.cyan.withOpacity(0.08),
-              blurRadius: 20,
-              spreadRadius: -2,
+              color: const Color(0xFF0F172A).withOpacity(0.10),
+              blurRadius: 26,
+              offset: const Offset(0, 10),
             ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Container(
-              height: 68,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    const Color(0xFF162240).withOpacity(0.76),
-                    const Color(0xFF0A1022).withOpacity(0.84),
-                  ],
-                ),
-                border: Border.all(color: Colors.white.withOpacity(0.16), width: 1.1),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: List.generate(_items.length, (i) {
-                  final item = _items[i];
-                  final isActive = i == currentIndex;
-                  return Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onTap(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: isActive
-                              ? LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    SDESColors.cyan.withOpacity(0.28),
-                                    SDESColors.violet.withOpacity(0.24),
-                                  ],
-                                )
-                              : null,
-                          border: isActive
-                              ? Border.all(color: SDESColors.cyanLight.withOpacity(0.45), width: 1)
-                              : null,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              item.icon,
-                              size: 21,
-                              color: isActive ? SDESColors.cyanLight : SDESColors.textMuted,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              item.label,
-                              style: SDESFonts.mono(
-                                size: 9,
-                                weight: isActive ? FontWeight.w700 : FontWeight.w500,
-                                color: isActive ? SDESColors.textPrimary : SDESColors.textMuted,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                          ],
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: List.generate(_items.length, (i) {
+            final item = _items[i];
+            final isActive = i == currentIndex;
+            return Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTap(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    color: isActive ? SDESColors.ink : Colors.transparent,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        item.icon,
+                        size: 20,
+                        color: isActive ? Colors.white : SDESColors.textMuted,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.label,
+                        style: SDESFonts.body(
+                          size: 10.5,
+                          weight: isActive ? FontWeight.w700 : FontWeight.w600,
+                          color: isActive ? Colors.white : SDESColors.textMuted,
                         ),
                       ),
-                    ),
-                  );
-                }),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          }),
         ),
       ),
     );
   }
 }
 
-/// True Soft-Aurora Cosmic Background (radial gradients — zero harsh circles).
+/// Airy, luminous Daylight Focus canvas with soft pastel sky aura.
 class CosmicBackground extends StatelessWidget {
   final Widget child;
   final Color? primaryGlowColor;
@@ -658,8 +572,8 @@ class CosmicBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = primaryGlowColor ?? SDESColors.violet;
-    final s = secondaryGlowColor ?? SDESColors.cyan;
+    final p = primaryGlowColor ?? const Color(0xFF7C3AED);
+    final s = secondaryGlowColor ?? const Color(0xFF10B981);
 
     return Stack(
       fit: StackFit.expand,
@@ -668,61 +582,42 @@ class CosmicBackground extends StatelessWidget {
           decoration: BoxDecoration(gradient: SDESColors.bgGradient),
         ),
         Positioned(
-          top: -110,
-          left: -100,
+          top: -120,
+          left: -90,
           child: IgnorePointer(
             child: Container(
-              width: 380,
-              height: 380,
+              width: 340,
+              height: 340,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    p.withOpacity(0.22),
-                    p.withOpacity(0.06),
+                    p.withOpacity(0.16),
+                    p.withOpacity(0.04),
                     Colors.transparent,
                   ],
-                  stops: const [0.0, 0.45, 1.0],
+                  stops: const [0.0, 0.5, 1.0],
                 ),
               ),
             ),
           ),
         ),
         Positioned(
-          bottom: -120,
-          right: -100,
+          bottom: -110,
+          right: -90,
           child: IgnorePointer(
             child: Container(
-              width: 360,
-              height: 360,
+              width: 320,
+              height: 320,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    s.withOpacity(0.18),
-                    s.withOpacity(0.05),
+                    s.withOpacity(0.12),
+                    s.withOpacity(0.03),
                     Colors.transparent,
                   ],
-                  stops: const [0.0, 0.48, 1.0],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          top: 220,
-          right: -120,
-          child: IgnorePointer(
-            child: Container(
-              width: 260,
-              height: 260,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF6366F1).withOpacity(0.10),
-                    Colors.transparent,
-                  ],
+                  stops: const [0.0, 0.5, 1.0],
                 ),
               ),
             ),
@@ -744,7 +639,7 @@ class EnforcementChip extends StatelessWidget {
     Color color;
     switch (level.toLowerCase()) {
       case 'strict':
-        color = SDESColors.violetLight;
+        color = SDESColors.violet;
         break;
       case 'hardcore':
         color = SDESColors.crimson;
@@ -753,13 +648,13 @@ class EnforcementChip extends StatelessWidget {
         color = SDESColors.emerald;
         break;
       default:
-        color = SDESColors.cyanLight;
+        color = SDESColors.cyan;
     }
     return SDESBadge(text: level.toUpperCase(), color: color, fontSize: 9);
   }
 }
 
-/// Curved Polished Liquid Glass Button (primary luminous glass or frosted outline glass).
+/// Clean Pill CTA Button (crisp solid dark ink or vibrant gradient, or white outlined pill).
 class SDESButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
@@ -777,117 +672,81 @@ class SDESButton extends StatelessWidget {
     this.icon,
     this.isOutlined = false,
     this.isSmall = false,
-    this.borderRadius = 18,
+    this.borderRadius = 999,
   });
 
   @override
   Widget build(BuildContext context) {
-    final height = isSmall ? 40.0 : 52.0;
-    final fontSize = isSmall ? 12.0 : 14.0;
+    final height = isSmall ? 42.0 : 54.0;
+    final fontSize = isSmall ? 12.5 : 15.0;
     final radius = BorderRadius.circular(borderRadius);
-    final colors = gradient ?? [SDESColors.violet, SDESColors.cyan];
     final enabled = onTap != null;
+    final hasCustomGradient = gradient != null && gradient!.length >= 2;
+    final accentColor = hasCustomGradient ? gradient!.first : SDESColors.ink;
 
-    return _TactileGlassPress(
+    return _TactilePress(
       onTap: onTap,
       child: Opacity(
-        opacity: enabled ? 1.0 : 0.45,
+        opacity: enabled ? 1.0 : 0.42,
         child: Container(
           height: height,
+          padding: EdgeInsets.symmetric(horizontal: isSmall ? 16 : 22),
           decoration: BoxDecoration(
             borderRadius: radius,
+            color: isOutlined
+                ? Colors.white
+                : (hasCustomGradient ? null : SDESColors.ink),
+            gradient: !isOutlined && hasCustomGradient
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: gradient!,
+                  )
+                : null,
+            border: Border.all(
+              color: isOutlined ? const Color(0xFFCBD5E1) : Colors.transparent,
+              width: 1.2,
+            ),
             boxShadow: isOutlined
-                ? null
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withOpacity(0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
                 : [
                     BoxShadow(
-                      color: colors.first.withOpacity(0.32),
-                      blurRadius: 18,
+                      color: accentColor.withOpacity(0.24),
+                      blurRadius: 16,
                       offset: const Offset(0, 6),
                     ),
                   ],
           ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: isSmall ? 14 : 20),
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  gradient: isOutlined
-                      ? LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.first.withOpacity(0.16),
-                            Colors.white.withOpacity(0.05),
-                          ],
-                        )
-                      : LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.first.withOpacity(0.88),
-                            colors.last.withOpacity(0.82),
-                          ],
-                        ),
-                  border: Border.all(
-                    color: isOutlined
-                        ? colors.first.withOpacity(0.55)
-                        : Colors.white.withOpacity(0.28),
-                    width: 1.15,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: isSmall ? 16 : 19,
+                  color: isOutlined ? SDESColors.textPrimary : Colors.white,
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: SDESFonts.body(
+                    size: fontSize,
+                    weight: FontWeight.w700,
+                    color: isOutlined ? SDESColors.textPrimary : Colors.white,
                   ),
                 ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Specular top bevel sheen
-                    Positioned(
-                      top: 0,
-                      left: 16,
-                      right: 16,
-                      height: 1.2,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.white.withOpacity(0.0),
-                              Colors.white.withOpacity(0.42),
-                              Colors.white.withOpacity(0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (icon != null) ...[
-                          Icon(
-                            icon,
-                            size: isSmall ? 15 : 18,
-                            color: isOutlined ? colors.first : Colors.white,
-                          ),
-                          const SizedBox(width: 7),
-                        ],
-                        Flexible(
-                          child: Text(
-                            label,
-                            overflow: TextOverflow.ellipsis,
-                            style: SDESFonts.body(
-                              size: fontSize,
-                              weight: FontWeight.w700,
-                              color: isOutlined ? SDESColors.textPrimary : Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -895,7 +754,7 @@ class SDESButton extends StatelessWidget {
   }
 }
 
-/// Toggle switch with SDES glass accent.
+/// Clean daylight toggle switch.
 class SDESToggle extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -910,16 +769,16 @@ class SDESToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = activeColor ?? SDESColors.cyanLight;
+    final accent = activeColor ?? SDESColors.emerald;
     return Transform.scale(
-      scale: 0.88,
+      scale: 0.9,
       child: Switch(
         value: value,
         onChanged: onChanged,
-        activeColor: accent,
-        activeTrackColor: accent.withOpacity(0.32),
-        inactiveTrackColor: Colors.white.withOpacity(0.10),
-        inactiveThumbColor: SDESColors.textMuted,
+        activeThumbColor: Colors.white,
+        activeTrackColor: accent,
+        inactiveTrackColor: const Color(0xFFCBD5E1),
+        inactiveThumbColor: Colors.white,
       ),
     );
   }

@@ -24,11 +24,13 @@ class AppStateProvider extends ChangeNotifier {
   bool _isSyncing = false;
   String? _lastError;
   DateTime? _lastSyncAt;
+  List<String> _desktopInstalledApps = [];
 
   Timer? _syncTimer;
   int _consecutiveFailures = 0;
   DesktopSnapshotCallback? _onSnapshot;
   bool Function()? _isBlockingProvider;
+  List<Map<String, String>> Function()? _mobileAppsProvider;
 
   String get greeting => _greeting;
   int get disciplineScore => _disciplineScore;
@@ -47,6 +49,7 @@ class AppStateProvider extends ChangeNotifier {
   String get currentDate => _currentDate;
   String? get lastError => _lastError;
   DateTime? get lastSyncAt => _lastSyncAt;
+  List<String> get desktopInstalledApps => List.unmodifiable(_desktopInstalledApps);
 
   DesktopPairingCredentials? get credentials => isPaired
       ? DesktopPairingCredentials(
@@ -80,9 +83,11 @@ class AppStateProvider extends ChangeNotifier {
   void attachSyncCallbacks({
     required DesktopSnapshotCallback onSnapshot,
     required bool Function() isBlocking,
+    List<Map<String, String>> Function()? mobileAppsProvider,
   }) {
     _onSnapshot = onSnapshot;
     _isBlockingProvider = isBlocking;
+    _mobileAppsProvider = mobileAppsProvider;
     if (isPaired) {
       startLiveSync();
     }
@@ -150,6 +155,7 @@ class AppStateProvider extends ChangeNotifier {
     final res = await DesktopSyncService.heartbeatAndSync(
       effectiveCreds,
       blockingActive: _isBlockingProvider?.call() ?? false,
+      installedApps: _mobileAppsProvider?.call(),
     );
 
     _isSyncing = false;
@@ -212,6 +218,7 @@ class AppStateProvider extends ChangeNotifier {
       creds,
       blockingActive: _isBlockingProvider?.call() ?? false,
       newViolations: pendingV,
+      installedApps: _mobileAppsProvider?.call(),
     );
 
     _isSyncing = false;
@@ -238,6 +245,9 @@ class AppStateProvider extends ChangeNotifier {
     _isSynced = true;
     _syncStatus = 'SYNCED';
     _desktopName = snap.desktopName;
+    if (snap.desktopInstalledApps.isNotEmpty) {
+      _desktopInstalledApps = snap.desktopInstalledApps;
+    }
     _lastSyncAt = DateTime.now();
     _lastError = null;
     if (snap.focusScore > 0 || _disciplineScore == 0) {

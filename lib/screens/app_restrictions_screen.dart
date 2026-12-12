@@ -88,6 +88,17 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
                         children: [
                           Text('App Shield', style: SDESFonts.display(size: 25, weight: FontWeight.w800)),
                           const Spacer(),
+                          GlassIconButton(
+                            icon: settings.scanningApps
+                                ? Icons.hourglass_top_rounded
+                                : Icons.refresh_rounded,
+                            size: 36,
+                            iconSize: 16,
+                            onTap: settings.scanningApps
+                                ? null
+                                : () => settings.scanInstalledAppsInBackground(force: true),
+                          ),
+                          const SizedBox(width: 8),
                           SDESBadge(text: '$blockedCount BLOCKED', color: SDESColors.crimson, fontSize: 9),
                         ],
                       ),

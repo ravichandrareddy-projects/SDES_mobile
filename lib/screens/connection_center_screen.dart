@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/app_state.dart';
+import '../providers/cloud_auth_provider.dart';
+import '../config/firebase_config.dart';
 import '../services/desktop_sync_service.dart';
 
 /// Unified Liquid Glass Desktop Sync Hub:
-/// - Real LAN HTTP verification + persistent pairing credentials
-/// - QR Code Scanner (with torch toggle & curved glass reticle)
-/// - Manual IP + Port + Token entry
-/// - Live Connected Dashboard (Sync Now, Last Synced, Disconnect)
+/// - Option 1: Real LAN HTTP pairing (QR Code Scanner or Manual IP + Port + Token)
+/// - Option 2: Same-Gmail Firebase Cloud Login (Auto-links Laptop & Verified Android Phone anywhere)
+/// - Live Hardware Attestation badge proving genuine physical Android phone
 class ConnectionCenterScreen extends StatefulWidget {
   const ConnectionCenterScreen({super.key});
 
@@ -19,15 +20,21 @@ class ConnectionCenterScreen extends StatefulWidget {
 }
 
 class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
-  int _mode = 0; // 0 = QR Scan, 1 = Manual Entry
+  int _mode = 0; // 0 = QR Scan, 1 = Manual LAN, 2 = Cloud Login
   bool _processingQr = false;
   bool _torchOn = false;
+  bool _isSignUp = false;
+  bool _showConfigPaste = false;
   String? _statusMsg;
   MobileScannerController? _scanCtrl;
 
   final TextEditingController _hostCtrl = TextEditingController();
   final TextEditingController _portCtrl = TextEditingController(text: '4721');
   final TextEditingController _tokenCtrl = TextEditingController();
+  final TextEditingController _emailCtrl = TextEditingController();
+  final TextEditingController _passCtrl = TextEditingController();
+  final TextEditingController _nameCtrl = TextEditingController();
+  final TextEditingController _cfgCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -47,6 +54,10 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
     _hostCtrl.dispose();
     _portCtrl.dispose();
     _tokenCtrl.dispose();
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _nameCtrl.dispose();
+    _cfgCtrl.dispose();
     super.dispose();
   }
 
@@ -135,19 +146,58 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
     }
   }
 
+  Future<void> _submitCloudAuth(CloudAuthProvider cloud) async {
+    final email = _emailCtrl.text.trim();
+    final pass = _passCtrl.text;
+    if (email.isEmpty || pass.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a valid Gmail/email and a password of at least 6 characters.'),
+          backgroundColor: SDESColors.amber,
+        ),
+      );
+      return;
+    }
+
+    final ok = _isSignUp
+        ? await cloud.signUpWithEmail(
+            email: email,
+            password: pass,
+            displayName: _nameCtrl.text.trim(),
+          )
+        : await cloud.signInWithEmail(email: email, password: pass);
+
+    if (!mounted) return;
+    if (ok) {
+      _passCtrl.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_isSignUp
+              ? 'Account created & Android hardware verified!'
+              : 'Signed in! Auto-syncing with SDES Desktop…'),
+          backgroundColor: SDESColors.emerald,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Consumer<AppStateProvider>(
-      builder: (context, app, _) {
+    return Consumer2<AppStateProvider, CloudAuthProvider>(
+      builder: (context, app, cloud, _) {
+        final anyConnected = app.isConnected || cloud.isCloudDesktopConnected;
+        final badgeLabel = app.isConnected
+            ? 'LAN LIVE'
+            : (cloud.isCloudDesktopConnected ? 'CLOUD LIVE' : app.syncStatus);
+
         return Scaffold(
           backgroundColor: SDESColors.bg,
           body: CosmicBackground(
-            primaryGlowColor: app.isConnected ? SDESColors.emerald : SDESColors.cyan,
+            primaryGlowColor: anyConnected ? SDESColors.emerald : SDESColors.cyan,
             secondaryGlowColor: SDESColors.violet,
             child: SafeArea(
               child: Column(
                 children: [
-                  // Header
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                     child: Row(
@@ -166,26 +216,71 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                                 style: SDESFonts.display(size: 20, weight: FontWeight.w800),
                               ),
                               Text(
-                                'Real-time LAN pairing with Windows & Linux',
+                                'Option 1: Wi-Fi LAN  •  Option 2: Cloud Login',
                                 style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
                               ),
                             ],
                           ),
                         ),
                         SDESBadge(
-                          text: app.syncStatus,
-                          color: app.isConnected ? SDESColors.emerald : SDESColors.amber,
-                          pulsing: app.isConnected,
+                          text: badgeLabel,
+                          color: anyConnected ? SDESColors.emerald : SDESColors.amber,
+                          pulsing: anyConnected,
                           fontSize: 9,
                         ),
                       ],
                     ),
                   ),
 
+                  // 3-way pill bar always accessible so user can view LAN or Cloud anytime
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GlassChip(
+                            label: 'LAN QR',
+                            icon: Icons.qr_code_scanner_rounded,
+                            selected: _mode == 0,
+                            accent: SDESColors.cyanLight,
+                            onTap: () {
+                              if (!app.isConnected) {
+                                _scanCtrl ??= MobileScannerController();
+                              }
+                              setState(() => _mode = 0);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: GlassChip(
+                            label: 'Manual IP',
+                            icon: Icons.lan_rounded,
+                            selected: _mode == 1,
+                            accent: SDESColors.violetLight,
+                            onTap: () => setState(() => _mode = 1),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: GlassChip(
+                            label: 'Cloud Login',
+                            icon: Icons.cloud_sync_rounded,
+                            selected: _mode == 2,
+                            accent: SDESColors.emerald,
+                            onTap: () => setState(() => _mode = 2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
                   Expanded(
-                    child: app.isConnected
-                        ? _buildConnectedView(app)
-                        : _buildPairingView(app),
+                    child: _mode == 2
+                        ? _buildCloudTab(app, cloud)
+                        : (app.isConnected
+                            ? _buildConnectedView(app, cloud)
+                            : _buildLanPairingView(app)),
                   ),
                 ],
               ),
@@ -196,14 +291,14 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
     );
   }
 
-  Widget _buildConnectedView(AppStateProvider app) {
+  Widget _buildConnectedView(AppStateProvider app, CloudAuthProvider cloud) {
     final lastSync = app.lastSyncAt;
     final agoText = lastSync == null
         ? 'Just now'
         : '${DateTime.now().difference(lastSync).inSeconds}s ago';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       children: [
         GlassCard(
           padding: const EdgeInsets.all(22),
@@ -234,7 +329,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Live 5s heartbeat active • Last synced $agoText',
+                'Live 5s LAN heartbeat active • Last synced $agoText',
                 style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
               ),
               const SizedBox(height: 18),
@@ -282,74 +377,15 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        GlassCard(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: SDESColors.violet.withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: SDESColors.violet.withOpacity(0.4)),
-                ),
-                child: const Icon(Icons.smartphone_rounded, color: SDESColors.violetLight),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('This Android Device', style: SDESFonts.body(size: 14, weight: FontWeight.w700)),
-                    Text(
-                      'Schedule, strict laptop lock & focus stats stay unified.',
-                      style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-              const SDESBadge(text: 'LIVE', color: SDESColors.emerald, pulsing: true),
-            ],
-          ),
-        ),
+        _buildHardwareAttestationCard(cloud),
       ],
     );
   }
 
-  Widget _buildPairingView(AppStateProvider app) {
+  Widget _buildLanPairingView(AppStateProvider app) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       children: [
-        // Mode switcher pills
-        Row(
-          children: [
-            Expanded(
-              child: GlassChip(
-                label: 'Scan Desktop QR',
-                icon: Icons.qr_code_scanner_rounded,
-                selected: _mode == 0,
-                accent: SDESColors.cyanLight,
-                onTap: () {
-                  _scanCtrl ??= MobileScannerController();
-                  setState(() => _mode = 0);
-                },
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: GlassChip(
-                label: 'Manual IP + Token',
-                icon: Icons.lan_rounded,
-                selected: _mode == 1,
-                accent: SDESColors.violetLight,
-                onTap: () => setState(() => _mode = 1),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
         if (_statusMsg != null || app.lastError != null) ...[
           GlassCard(
             margin: const EdgeInsets.only(bottom: 14),
@@ -363,7 +399,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                 Expanded(
                   child: Text(
                     _statusMsg ?? app.lastError!,
-                    style: SDESFonts.body(size: 12, color: const Color(0xFFFDE68A), height: 1.4),
+                    style: SDESFonts.body(size: 12, color: SDESColors.amber, height: 1.4),
                   ),
                 ),
               ],
@@ -378,7 +414,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
             child: Column(
               children: [
                 SizedBox(
-                  height: 290,
+                  height: 280,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(18),
                     child: Stack(
@@ -388,8 +424,8 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                           MobileScanner(controller: _scanCtrl!, onDetect: _onDetect),
                         Center(
                           child: Container(
-                            width: 196,
-                            height: 196,
+                            width: 190,
+                            height: 190,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(22),
                               border: Border.all(color: SDESColors.cyanLight, width: 2.5),
@@ -420,7 +456,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Both laptop and phone must be on the same Wi-Fi network.',
+                  'Both laptop and phone must be on the same Wi-Fi network (or use Cloud Login).',
                   textAlign: TextAlign.center,
                   style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
                 ),
@@ -487,6 +523,364 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
             icon: Icons.refresh_rounded,
             isOutlined: true,
             onTap: app.isSyncing ? null : () => app.syncNow(),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildHardwareAttestationCard(CloudAuthProvider cloud) {
+    final att = cloud.attestation;
+    final verified = att?.verified ?? false;
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      borderColor: (verified ? SDESColors.emerald : SDESColors.amber).withOpacity(0.42),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: (verified ? SDESColors.emerald : SDESColors.amber).withOpacity(0.16),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: (verified ? SDESColors.emerald : SDESColors.amber).withOpacity(0.45),
+              ),
+            ),
+            child: Icon(
+              verified ? Icons.verified_user_rounded : Icons.phonelink_erase_rounded,
+              color: verified ? SDESColors.emerald : SDESColors.amber,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  att?.displayName ?? 'Checking Android hardware…',
+                  style: SDESFonts.body(size: 14, weight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  att?.summaryLabel ?? 'Verifying physical mobile device',
+                  style: SDESFonts.mono(
+                    size: 10.5,
+                    color: verified ? SDESColors.emerald : SDESColors.amber,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  att != null
+                      ? 'Android API ${att.sdkInt} • Physical: ${att.isPhysicalDevice ? "Yes" : "No"} • Touchscreen: ${att.hasTouchscreen ? "Yes" : "No"}'
+                      : 'Anti-spoof hardware attestation active.',
+                  style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCloudTab(AppStateProvider app, CloudAuthProvider cloud) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+      children: [
+        _buildHardwareAttestationCard(cloud),
+        const SizedBox(height: 14),
+
+        if (!cloud.isConfigured) ...[
+          GlassCard(
+            padding: const EdgeInsets.all(18),
+            borderColor: SDESColors.amber.withOpacity(0.45),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.vpn_key_rounded, color: SDESColors.amber, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Firebase Keys Needed Once',
+                        style: SDESFonts.display(size: 15, weight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Paste your Firebase Web App keys into your desktop master file:',
+                  style: SDESFonts.body(size: 12, color: SDESColors.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: SDESColors.cardBorder),
+                  ),
+                  child: Text(
+                    SDESFirebaseConfigStore.masterConfigHintPath,
+                    style: SDESFonts.mono(size: 11, color: SDESColors.cyanLight),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SDESButton(
+                  label: _showConfigPaste ? 'HIDE CONFIG PASTE' : 'OR PASTE FIREBASE CONFIG HERE',
+                  icon: Icons.content_paste_rounded,
+                  isSmall: true,
+                  isOutlined: true,
+                  onTap: () => setState(() => _showConfigPaste = !_showConfigPaste),
+                ),
+                if (_showConfigPaste) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _cfgCtrl,
+                    maxLines: 5,
+                    style: SDESFonts.mono(size: 11, color: SDESColors.textPrimary),
+                    decoration: const InputDecoration(
+                      hintText: 'Paste Firebase JSON or JS snippet with apiKey & projectId…',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SDESButton(
+                    label: 'ACTIVATE FIREBASE',
+                    icon: Icons.bolt_rounded,
+                    isSmall: true,
+                    onTap: () async {
+                      final ok = await cloud.saveConfigSnippet(_cfgCtrl.text);
+                      if (!mounted) return;
+                      if (ok) {
+                        _cfgCtrl.clear();
+                        setState(() => _showConfigPaste = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Firebase activated (${cloud.config.projectId})!'),
+                            backgroundColor: SDESColors.emerald,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ] else if (!cloud.isSignedIn) ...[
+          GlassCard(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'SAME-GMAIL CLOUD PAIRING',
+                  style: SDESFonts.mono(size: 10, color: SDESColors.emerald, letterSpacing: 1.3),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Sign in with the same account on your Laptop and Phone to auto-link across any network.',
+                  style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GlassChip(
+                        label: 'Sign In',
+                        selected: !_isSignUp,
+                        accent: SDESColors.cyanLight,
+                        onTap: () => setState(() => _isSignUp = false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: GlassChip(
+                        label: 'Create Account',
+                        selected: _isSignUp,
+                        accent: SDESColors.violetLight,
+                        onTap: () => setState(() => _isSignUp = true),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_isSignUp) ...[
+                  TextField(
+                    controller: _nameCtrl,
+                    style: SDESFonts.body(size: 14, color: SDESColors.textPrimary),
+                    decoration: const InputDecoration(
+                      labelText: 'Display Name',
+                      prefixIcon: Icon(Icons.person_outline_rounded, size: 18),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                TextField(
+                  controller: _emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  style: SDESFonts.body(size: 14, color: SDESColors.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Gmail / Email',
+                    prefixIcon: Icon(Icons.mail_outline_rounded, size: 18),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _passCtrl,
+                  obscureText: true,
+                  style: SDESFonts.body(size: 14, color: SDESColors.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Password (min 6 chars)',
+                    prefixIcon: Icon(Icons.lock_outline_rounded, size: 18),
+                  ),
+                ),
+                if (cloud.error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    cloud.error!,
+                    style: SDESFonts.body(size: 12, color: SDESColors.crimson),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SDESButton(
+                  label: cloud.authLoading
+                      ? 'CONNECTING…'
+                      : (_isSignUp ? 'CREATE CLOUD ACCOUNT' : 'SIGN IN & AUTO-LINK'),
+                  icon: Icons.cloud_done_rounded,
+                  onTap: cloud.authLoading ? null : () => _submitCloudAuth(cloud),
+                ),
+              ],
+            ),
+          ),
+        ] else ...[
+          GlassCard(
+            padding: const EdgeInsets.all(18),
+            borderColor: SDESColors.cyan.withOpacity(0.45),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.account_circle_rounded, color: SDESColors.cyanLight, size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            cloud.user!.displayName,
+                            style: SDESFonts.display(size: 16, weight: FontWeight.w800),
+                          ),
+                          Text(
+                            cloud.user!.email,
+                            style: SDESFonts.mono(size: 11, color: SDESColors.cyanLight),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => cloud.signOut(),
+                      child: Text(
+                        'SIGN OUT',
+                        style: SDESFonts.mono(size: 10, color: SDESColors.crimson, weight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (cloud.connectedDesktop != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: (cloud.connectedDesktop!.online ? SDESColors.emerald : SDESColors.amber)
+                          .withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: (cloud.connectedDesktop!.online ? SDESColors.emerald : SDESColors.amber)
+                            .withOpacity(0.4),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.laptop_windows_rounded,
+                              color: cloud.connectedDesktop!.online ? SDESColors.emerald : SDESColors.amber,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                cloud.connectedDesktop!.deviceName,
+                                style: SDESFonts.body(size: 14, weight: FontWeight.w800),
+                              ),
+                            ),
+                            SDESBadge(
+                              text: cloud.connectedDesktop!.online ? 'ONLINE' : 'RECENT',
+                              color: cloud.connectedDesktop!.online ? SDESColors.emerald : SDESColors.amber,
+                              pulsing: cloud.connectedDesktop!.online,
+                              fontSize: 9,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Synced ${cloud.connectedDesktop!.desktopInstalledApps.length} Desktop apps • Last seen ${cloud.connectedDesktop!.lastSeenAgoSecs}s ago',
+                          style: SDESFonts.body(size: 11.5, color: SDESColors.textSecondary),
+                        ),
+                        if (cloud.connectedDesktop!.lanIp.isNotEmpty &&
+                            cloud.connectedDesktop!.lanToken.isNotEmpty &&
+                            !app.isConnected) ...[
+                          const SizedBox(height: 10),
+                          SDESButton(
+                            label: 'ALSO BRIDGE LAN (${cloud.connectedDesktop!.lanIp})',
+                            icon: Icons.wifi_rounded,
+                            isSmall: true,
+                            onTap: () async {
+                              final d = cloud.connectedDesktop!;
+                              await app.pairAndConnect(
+                                DesktopPairingCredentials(
+                                  host: d.lanIp,
+                                  port: d.lanPort,
+                                  token: d.lanToken,
+                                  desktopName: d.deviceName,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    'Waiting for SDES Desktop to sign in with ${cloud.user!.email}…',
+                    style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SDESButton(
+                  label: cloud.syncing ? 'SYNCING CLOUD…' : 'SYNC CLOUD NOW',
+                  icon: Icons.cloud_sync_rounded,
+                  isSmall: true,
+                  isOutlined: true,
+                  onTap: cloud.syncing ? null : () => cloud.syncCloudNow(),
+                ),
+                if (cloud.error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(cloud.error!, style: SDESFonts.body(size: 11, color: SDESColors.crimson)),
+                ],
+              ],
+            ),
           ),
         ],
       ],

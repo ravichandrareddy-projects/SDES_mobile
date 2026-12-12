@@ -9,6 +9,8 @@ import '../services/desktop_sync_service.dart';
 import '../providers/schedule_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/app_state.dart';
+import '../providers/cloud_auth_provider.dart';
+import 'connection_center_screen.dart';
 
 /// Curved Liquid Glass 5-LLM External AI Schedule Bridge (Zero API Key Needed).
 class AiScheduleBridgeSheet extends StatefulWidget {
@@ -27,8 +29,7 @@ class AiScheduleBridgeSheet extends StatefulWidget {
 class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
   ExternalLlmOption _selectedLlm = kExternalLlmOptions.first;
   final Set<String> _selectedTopics = {};
-  final TextEditingController _hoursCtrl =
-      TextEditingController(text: '4 hours/day (2h morning, 2h evening)');
+  final TextEditingController _hoursCtrl = TextEditingController();
   final TextEditingController _noteCtrl = TextEditingController();
   final TextEditingController _pasteCtrl = TextEditingController();
 
@@ -46,16 +47,35 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
     super.dispose();
   }
 
-  String get _masterPrompt => AiScheduleBridge.buildMasterPrompt(
-        llmName: _selectedLlm.name,
-        selectedTopics: _selectedTopics.toList(),
-        dailyHoursNote: _hoursCtrl.text,
-        customNote: _noteCtrl.text,
-      );
+  String _buildPrompt(
+    AppStateProvider appState,
+    SettingsProvider settings,
+    CloudAuthProvider cloud,
+  ) {
+    final mobileApps = settings.installedApps
+        .map((a) => '${a.name} (${a.packageName})')
+        .toList();
+    final desktopApps = appState.desktopInstalledApps.isNotEmpty
+        ? appState.desktopInstalledApps
+        : cloud.cloudDesktopApps;
+    return AiScheduleBridge.buildMasterPrompt(
+      llmName: _selectedLlm.name,
+      selectedTopics: _selectedTopics.toList(),
+      dailyHoursNote: _hoursCtrl.text,
+      customNote: _noteCtrl.text,
+      desktopApps: desktopApps,
+      mobileApps: mobileApps,
+    );
+  }
 
-  Future<void> _copyPromptAndOpen(ExternalLlmOption llm) async {
+  Future<void> _copyPromptAndOpen(
+    ExternalLlmOption llm,
+    AppStateProvider appState,
+    SettingsProvider settings,
+    CloudAuthProvider cloud,
+  ) async {
     setState(() => _selectedLlm = llm);
-    await Clipboard.setData(ClipboardData(text: _masterPrompt));
+    await Clipboard.setData(ClipboardData(text: _buildPrompt(appState, settings, cloud)));
 
     final uri = Uri.parse(llm.url);
     bool launched = false;
@@ -178,6 +198,17 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final appState = context.watch<AppStateProvider>();
+    final settings = context.watch<SettingsProvider>();
+    final cloud = context.watch<CloudAuthProvider>();
+    final masterPrompt = _buildPrompt(appState, settings, cloud);
+    final isConnected = appState.isConnected || cloud.isCloudDesktopConnected;
+    final desktopLabel = appState.isConnected
+        ? appState.desktopName
+        : (cloud.connectedDesktop?.deviceName ?? 'SDES Desktop');
+    final desktopCount = appState.desktopInstalledApps.isNotEmpty
+        ? appState.desktopInstalledApps.length
+        : cloud.cloudDesktopApps.length;
     final plans = _parsed?.plans ?? const <ParsedAiPlan>[];
     final activePlan = plans.isNotEmpty
         ? plans[_selectedPlanIndex.clamp(0, plans.length - 1)]
@@ -225,6 +256,50 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
                   children: [
+                    // ── Paired Laptop + Phone Inventory Gate ──────────
+                    GlassCard(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(14),
+                      borderRadius: 18,
+                      borderColor: isConnected
+                          ? SDESColors.emerald.withOpacity(0.5)
+                          : SDESColors.amber.withOpacity(0.55),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isConnected ? Icons.link_rounded : Icons.phonelink_off_rounded,
+                            color: isConnected ? SDESColors.emerald : SDESColors.amber,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              isConnected
+                                  ? 'Synced with $desktopLabel • $desktopCount Desktop + ${settings.installedApps.length} Mobile apps ready for LLM'
+                                  : 'Connect your Phone & Laptop first (Wi-Fi LAN or Cloud Login) so both installed app lists are sent to the LLM.',
+                              style: SDESFonts.body(
+                                size: 11.5,
+                                weight: FontWeight.w600,
+                                color: isConnected ? SDESColors.emerald : SDESColors.amber,
+                              ),
+                            ),
+                          ),
+                          if (!isConnected) ...[
+                            const SizedBox(width: 8),
+                            SDESButton(
+                              label: 'Pair',
+                              isSmall: true,
+                              gradient: const [SDESColors.amber, SDESColors.rose],
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const ConnectionCenterScreen()),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
                     // ── STEP 1: Pick LLM Tab ──────────────────────────
                     Text(
                       '1. CHOOSE YOUR AI MODEL',
@@ -250,7 +325,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                                   : SDESColors.glassRim,
                               glowColor: active ? llm.accent : null,
                               gradientColors: active
-                                  ? [llm.accent.withOpacity(0.28), const Color(0xFF0E162B).withOpacity(0.7)]
+                                  ? [llm.accent.withOpacity(0.14), Colors.white]
                                   : null,
                               onTap: () => setState(() => _selectedLlm = llm),
                               child: Column(
@@ -349,10 +424,14 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                             children: [
                               Expanded(
                                 child: SDESButton(
-                                  label: 'COPY & OPEN ${_selectedLlm.name.toUpperCase()}',
-                                  icon: Icons.open_in_new_rounded,
+                                  label: isConnected
+                                      ? 'COPY & OPEN ${_selectedLlm.name.toUpperCase()}'
+                                      : 'PAIR LAPTOP FIRST TO UNLOCK',
+                                  icon: isConnected ? Icons.open_in_new_rounded : Icons.link_rounded,
                                   gradient: [_selectedLlm.accent, SDESColors.cyan],
-                                  onTap: () => _copyPromptAndOpen(_selectedLlm),
+                                  onTap: isConnected
+                                      ? () => _copyPromptAndOpen(_selectedLlm, appState, settings, cloud)
+                                      : null,
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -361,13 +440,15 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                                 size: 52,
                                 iconColor: SDESColors.cyanLight,
                                 tintColor: SDESColors.cyan,
-                                onTap: () async {
-                                  await Clipboard.setData(ClipboardData(text: _masterPrompt));
-                                  if (!mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('SDES prompt copied to clipboard!')),
-                                  );
-                                },
+                                onTap: isConnected
+                                    ? () async {
+                                        await Clipboard.setData(ClipboardData(text: masterPrompt));
+                                        if (!mounted) return;
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(content: Text('SDES prompt copied to clipboard!')),
+                                        );
+                                      }
+                                    : null,
                               ),
                             ],
                           ),
@@ -406,12 +487,12 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.35),
+                                color: const Color(0xFFF1F5F9),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                                border: Border.all(color: SDESColors.cardBorder),
                               ),
                               child: Text(
-                                _masterPrompt,
+                                masterPrompt,
                                 style: SDESFonts.mono(size: 9.5, color: SDESColors.textSecondary, height: 1.4),
                               ),
                             ),
