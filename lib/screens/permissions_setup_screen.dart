@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
@@ -8,11 +7,9 @@ import '../providers/reminder_provider.dart';
 import '../services/system_permissions.dart';
 import 'main_navigation.dart';
 
-/// Regain-style permission steps: every row is 1-click.
-/// Tap ENABLE -> jumps straight to the exact Android settings page,
-/// user toggles ON, returns, list auto-refreshes on resume.
-/// When [isStartupGate] is true (launched from splash), back is locked
-/// (confirm-exit dialog) and CONTINUE routes into the app.
+/// Clean, Liquid Glass permissions manager separated into:
+/// - Essential Shield (3 core permissions)
+/// - Advanced Protection (4 optional hardening permissions, collapsible)
 class PermissionsSetupScreen extends StatefulWidget {
   final bool isStartupGate;
   const PermissionsSetupScreen({super.key, this.isStartupGate = false});
@@ -23,13 +20,15 @@ class PermissionsSetupScreen extends StatefulWidget {
 
 class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
     with WidgetsBindingObserver {
+  bool _showAdvanced = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      Provider.of<SystemPermissionsProvider>(context, listen: false).refresh();
+      context.read<SystemPermissionsProvider>().refresh();
     });
   }
 
@@ -41,283 +40,227 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      Provider.of<SystemPermissionsProvider>(context, listen: false).refresh();
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<SystemPermissionsProvider>().refresh();
     }
   }
 
   Future<void> _openAndRefresh(Future<void> Function() open) async {
     await open();
-    // Give system settings time, then re-check when user comes back.
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future.delayed(const Duration(milliseconds: 750));
     if (!mounted) return;
-    await Provider.of<SystemPermissionsProvider>(context, listen: false)
-        .refresh();
-  }
-
-  Future<void> _confirmExit() async {
-    final exit = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        backgroundColor: SDESColors.surface,
-        title: const Text('Permissions required',
-            style: TextStyle(
-                fontFamily: 'SpaceGrotesk',
-                fontWeight: FontWeight.w700,
-                color: SDESColors.textPrimary)),
-        content: const Text(
-          'SDES cannot protect your focus without these permissions. Grant them to continue, or exit the app.',
-          style: TextStyle(
-              fontFamily: 'Inter', fontSize: 13, color: SDESColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('STAY & ENABLE',
-                style: TextStyle(color: SDESColors.emerald)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('EXIT APP',
-                style: TextStyle(color: SDESColors.crimson)),
-          ),
-        ],
-      ),
-    );
-    if (exit == true) SystemNavigator.pop();
-  }
-
-  void _continueIntoApp(SystemPermissionsProvider p) {
-    if (widget.isStartupGate) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const MainNavigation()),
-      );
-    } else {
-      Navigator.pop(context);
-    }
+    await context.read<SystemPermissionsProvider>().refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<SystemPermissionsProvider>(
-      builder: (context, p, _) {
-        return PopScope(
-          // Startup gate: no back-door into the app. Back = confirm exit.
-          canPop: !widget.isStartupGate,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && widget.isStartupGate) _confirmExit();
-          },
-          child: Scaffold(
-            backgroundColor: SDESColors.bg,
-            body: CosmicBackground(
-              child: SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SDESStatusBar(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              GestureDetector(
+    return Consumer2<SystemPermissionsProvider, ReminderProvider>(
+      builder: (context, p, reminders, _) {
+        final essentialCount =
+            (p.accessibility ? 1 : 0) + (p.overlay ? 1 : 0) + (reminders.notificationsGranted ? 1 : 0);
+        return Scaffold(
+          backgroundColor: SDESColors.bg,
+          body: CosmicBackground(
+            primaryGlowColor: p.blockingReady ? SDESColors.emerald : SDESColors.violet,
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            if (!widget.isStartupGate) ...[
+                              GlassIconButton(
+                                icon: Icons.arrow_back_ios_new_rounded,
                                 onTap: () => Navigator.pop(context),
-                                child: Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: SDESColors.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                        color: SDESColors.borderSlate),
-                                  ),
-                                  child: const Icon(
-                                      Icons.arrow_back_ios_new_rounded,
-                                      size: 16,
-                                      color: SDESColors.textSecondary),
-                                ),
                               ),
                               const SizedBox(width: 12),
-                              const Expanded(
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Shield Permissions',
+                                    style: SDESFonts.display(size: 21, weight: FontWeight.w800),
+                                  ),
+                                  Text(
+                                    '1 tap each — auto-refreshes when you return',
+                                    style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            SDESBadge(
+                              text: '$essentialCount/3 CORE',
+                              color: p.blockingReady ? SDESColors.emerald : SDESColors.amber,
+                              fontSize: 9,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: (essentialCount / 3).clamp(0.0, 1.0),
+                            minHeight: 6,
+                            backgroundColor: Colors.white.withOpacity(0.10),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              p.blockingReady ? SDESColors.emerald : SDESColors.cyanLight,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 32),
+                      children: [
+                        Text(
+                          'ESSENTIAL SHIELD (3)',
+                          style: SDESFonts.mono(size: 10, color: SDESColors.cyanLight, letterSpacing: 1.5),
+                        ),
+                        const SizedBox(height: 10),
+                        _permTile(
+                          icon: Icons.accessibility_new_rounded,
+                          color: SDESColors.emerald,
+                          title: 'Accessibility (App Blocking)',
+                          subtitle: 'Detects blocked apps opening and raises the Shield instantly.',
+                          granted: p.accessibility,
+                          loading: p.loading,
+                          onEnable: () => _openAndRefresh(p.openAccessibility),
+                        ),
+                        _permTile(
+                          icon: Icons.layers_rounded,
+                          color: SDESColors.violetLight,
+                          title: 'Display Over Other Apps',
+                          subtitle: 'Draws the curved Shield overlay on top of distracting apps.',
+                          granted: p.overlay,
+                          loading: p.loading,
+                          onEnable: () => _openAndRefresh(p.openOverlay),
+                        ),
+                        _permTile(
+                          icon: Icons.notifications_active_rounded,
+                          color: SDESColors.cyanLight,
+                          title: 'Post Notifications',
+                          subtitle: 'Shows active focus countdowns, reminders, and schedule alerts.',
+                          granted: reminders.notificationsGranted,
+                          loading: false,
+                          onEnable: () async {
+                            final ok = await reminders.requestPostNotifications();
+                            if (!ok) {
+                              await SystemPermissions.openAppSettings();
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Collapsible Advanced Protection
+                        GlassCard(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.tune_rounded, size: 18, color: SDESColors.textSecondary),
+                              const SizedBox(width: 12),
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('Permission Steps',
-                                        style: TextStyle(
-                                            fontFamily: 'SpaceGrotesk',
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.w700,
-                                            color:
-                                                SDESColors.textPrimary)),
+                                    Text('Advanced Protection (Optional)',
+                                        style: SDESFonts.body(size: 13, weight: FontWeight.w700)),
                                     Text(
-                                        '1 tap each — jumps to system settings',
-                                        style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 12,
-                                            color: SDESColors.textMuted)),
+                                      'Battery unrestricted, exact alarms, usage stats, device admin',
+                                      style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
+                                    ),
                                   ],
                                 ),
                               ),
-                              SDESBadge(
-                                text:
-                                    '${p.grantedCount}/${p.totalCount}',
-                                color: p.coreReady
-                                    ? SDESColors.emerald
-                                    : SDESColors.amber,
-                                fontSize: 10,
+                              Icon(
+                                _showAdvanced
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                color: SDESColors.textMuted,
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: LinearProgressIndicator(
-                              value: p.progress,
-                              minHeight: 6,
-                              backgroundColor: SDESColors.surface,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                p.coreReady
-                                    ? SDESColors.emerald
-                                    : SDESColors.violet,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 4),
-                        children: [
-                          Consumer<ReminderProvider>(
-                            builder: (context, reminders, _) => _permTile(
-                              icon: Icons.mark_chat_read_rounded,
-                              color: SDESColors.emerald,
-                              title: 'Post Notifications',
-                              subtitle:
-                                  '1 tap to App info — without this all SDES alerts are silently blocked.',
-                              granted: reminders.notificationsGranted,
-                              loading: false,
-                              // App-info page always works, even after the
-                              // system dialog was permanently denied.
-                              // Re-check status when the user comes back.
-                              onEnable: () async {
-                                await SystemPermissions.openAppSettings();
-                                await Future.delayed(
-                                    const Duration(milliseconds: 800));
-                                if (!context.mounted) return;
-                                await Provider.of<ReminderProvider>(context,
-                                        listen: false)
-                                    .requestPostNotifications();
-                              },
-                            ),
-                          ),
-                          _permTile(
-                            icon: Icons.notifications_active_rounded,
-                            color: SDESColors.cyan,
-                            title: 'Notification Access',
-                            subtitle:
-                                'Read notifications to suppress distractions during focus (like Regain).',
-                            granted: p.notification,
-                            loading: p.loading,
-                            onEnable: () =>
-                                _openAndRefresh(p.openNotification),
-                          ),
-                          _permTile(
-                            icon: Icons.layers_rounded,
-                            color: SDESColors.violet,
-                            title: 'Display Over Other Apps',
-                            subtitle:
-                                'Show block overlay + floating focus bubble on top of distracting apps.',
-                            granted: p.overlay,
-                            loading: p.loading,
-                            onEnable: () => _openAndRefresh(p.openOverlay),
-                          ),
-                          _permTile(
-                            icon: Icons.accessibility_new_rounded,
-                            color: SDESColors.emerald,
-                            title: 'Accessibility (App Blocking)',
-                            subtitle:
-                                'Detect blocked apps opening and show SHIELD ON screen instantly.',
-                            granted: p.accessibility,
-                            loading: p.loading,
-                            onEnable: () =>
-                                _openAndRefresh(p.openAccessibility),
-                          ),
+                        ),
+                        if (_showAdvanced) ...[
+                          const SizedBox(height: 10),
                           _permTile(
                             icon: Icons.battery_charging_full_rounded,
-                            color: SDESColors.textSecondary,
+                            color: SDESColors.amber,
                             title: 'Battery Unrestricted',
-                            subtitle:
-                                'Keep enforcement + alarms alive in background.',
+                            subtitle: 'Keeps background enforcement and alarms alive overnight.',
                             granted: p.battery,
                             loading: p.loading,
                             onEnable: () => _openAndRefresh(p.openBattery),
+                            optional: true,
                           ),
                           _permTile(
                             icon: Icons.alarm_rounded,
                             color: SDESColors.rose,
                             title: 'Exact Alarms',
-                            subtitle:
-                                'Fire schedule + focus timers at the exact minute (Android 12+).',
+                            subtitle: 'Fires scheduled blocks at the exact minute (Android 12+).',
                             granted: p.exactAlarm,
                             loading: p.loading,
-                            onEnable: () =>
-                                _openAndRefresh(p.openExactAlarm),
+                            onEnable: () => _openAndRefresh(p.openExactAlarm),
+                            optional: true,
                           ),
                           _permTile(
                             icon: Icons.query_stats_rounded,
-                            color: SDESColors.cyan,
+                            color: SDESColors.cyanLight,
                             title: 'Usage Access',
-                            subtitle:
-                                'Measure app usage for reports + focus score.',
+                            subtitle: 'Measures app time for discipline insights.',
                             granted: p.usage,
                             loading: p.loading,
                             onEnable: () => _openAndRefresh(p.openUsage),
+                            optional: true,
                           ),
-                          const SizedBox(height: 12),
-                          SDESButton(
-                            label: p.coreReady
-                                ? 'ALL CORE READY — CONTINUE'
-                                : 'REFRESH STATUS',
-                            icon: p.coreReady
-                                ? Icons.check_circle_rounded
-                                : Icons.refresh_rounded,
-                            onTap: () async {
-                              await p.refresh();
-                              if (!context.mounted) return;
-                              if (p.coreReady) {
-                                _continueIntoApp(p);
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                        'Enable Notification + Overlay + Accessibility to continue — 1 tap each above.'),
-                                    duration: Duration(seconds: 3),
-                                  ),
-                                );
-                              }
-                            },
+                          _permTile(
+                            icon: Icons.admin_panel_settings_rounded,
+                            color: SDESColors.violetLight,
+                            title: 'Device Admin',
+                            subtitle: 'Extra anti-bypass protection during hardcore focus.',
+                            granted: p.deviceAdmin,
+                            loading: p.loading,
+                            onEnable: () => _openAndRefresh(p.openDeviceAdmin),
+                            optional: true,
                           ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Tip: tap ENABLE, toggle ON in system settings, press Back — status auto-refreshes.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 11,
-                                color: SDESColors.textMuted),
+                          _permTile(
+                            icon: Icons.notifications_off_rounded,
+                            color: SDESColors.textSecondary,
+                            title: 'Notification Access',
+                            subtitle: 'Allows silencing distracting notifications during focus.',
+                            granted: p.notification,
+                            loading: p.loading,
+                            onEnable: () => _openAndRefresh(p.openNotification),
+                            optional: true,
                           ),
-                          const SizedBox(height: 32),
                         ],
-                      ),
+                        const SizedBox(height: 20),
+                        SDESButton(
+                          label: widget.isStartupGate ? 'CONTINUE INTO SDES' : 'DONE',
+                          icon: Icons.check_circle_rounded,
+                          onTap: () {
+                            if (widget.isStartupGate) {
+                              Navigator.of(context).pushReplacement(
+                                MaterialPageRoute(builder: (_) => const MainNavigation()),
+                              );
+                            } else {
+                              Navigator.pop(context);
+                            }
+                          },
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -334,19 +277,12 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
     required bool granted,
     required bool loading,
     required VoidCallback onEnable,
+    bool optional = false,
   }) {
-    return Container(
+    return GlassCard(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: SDESColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: granted
-              ? SDESColors.emerald.withOpacity(0.35)
-              : SDESColors.borderSlate,
-        ),
-      ),
+      padding: const EdgeInsets.all(15),
+      borderColor: granted ? SDESColors.emerald.withOpacity(0.45) : SDESColors.glassRim,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -354,9 +290,9 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: color.withOpacity(0.3)),
+              color: color.withOpacity(0.16),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: color.withOpacity(0.35)),
             ),
             child: Icon(icon, size: 21, color: color),
           ),
@@ -368,51 +304,42 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
                 Row(
                   children: [
                     Expanded(
-                      child: Text(title,
-                          style: const TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: SDESColors.textPrimary)),
+                      child: Text(
+                        title,
+                        style: SDESFonts.body(size: 14, weight: FontWeight.w700),
+                      ),
                     ),
                     SDESBadge(
-                      text: granted ? 'GRANTED' : 'REQUIRED',
+                      text: granted ? 'GRANTED' : (optional ? 'OPTIONAL' : 'CORE'),
                       color: granted
                           ? SDESColors.emerald
-                          : SDESColors.amber,
+                          : (optional ? SDESColors.textMuted : SDESColors.amber),
                       fontSize: 8,
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(subtitle,
-                    style: const TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 11,
-                        color: SDESColors.textMuted)),
+                Text(subtitle, style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
                 const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: granted
-                      ? const Row(
-                          children: [
-                            Icon(Icons.check_circle_rounded,
-                                size: 14, color: SDESColors.emerald),
-                            SizedBox(width: 6),
-                            Text('Enabled — you are protected',
-                                style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 11,
-                                    color: SDESColors.emerald)),
-                          ],
-                        )
-                      : SDESButton(
-                          label: loading ? 'CHECKING...' : 'ENABLE (1-TAP)',
-                          icon: Icons.open_in_new_rounded,
-                          isSmall: true,
-                          onTap: loading ? null : onEnable,
-                        ),
-                ),
+                if (granted)
+                  Row(
+                    children: [
+                      const Icon(Icons.check_circle_rounded, size: 14, color: SDESColors.emerald),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Enabled and ready',
+                        style: SDESFonts.body(size: 11, color: SDESColors.emerald, weight: FontWeight.w600),
+                      ),
+                    ],
+                  )
+                else
+                  SDESButton(
+                    label: loading ? 'CHECKING...' : 'ENABLE (1-TAP)',
+                    icon: Icons.open_in_new_rounded,
+                    isSmall: true,
+                    gradient: [color, color.withOpacity(0.75)],
+                    onTap: loading ? null : onEnable,
+                  ),
               ],
             ),
           ),

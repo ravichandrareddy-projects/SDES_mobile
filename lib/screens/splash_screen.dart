@@ -1,11 +1,10 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/sdes_theme.dart';
-import '../providers/reminder_provider.dart';
-import '../providers/system_permissions_provider.dart';
 import 'main_navigation.dart';
-import 'permissions_setup_screen.dart';
+import 'onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -23,38 +22,55 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   late Animation<double> _progressAnim;
   late Animation<double> _fadeAnim;
 
-  String _statusText = 'INITIALIZING EXECUTION SYSTEM...';
-  final List<String> _bootSteps = [
-    'INITIALIZING EXECUTION SYSTEM...',
-    'VERIFYING ENFORCER ENGINE...',
-    'SYNCHRONIZING APP RESTRICTIONS...',
-    'LOADING SCHEDULE MATRIX...',
-    'REQUESTING REQUIRED PERMISSIONS...',
-    'SYSTEM READY • LAUNCHING LAYER',
+  String _statusText = 'INITIALIZING EXECUTION ENGINE...';
+  final List<String> _bootSteps = const [
+    'INITIALIZING EXECUTION ENGINE...',
+    'LOADING LIQUID GLASS LAYER...',
+    'SYNCING SCHEDULE MATRIX...',
+    'SYSTEM READY • LAUNCHING',
   ];
   int _stepIndex = 0;
   bool _navigating = false;
+  Timer? _stepTimer;
 
   @override
   void initState() {
     super.initState();
 
-    _logoController = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat(reverse: true);
-    _logoScale = Tween<double>(begin: 1.0, end: 1.04).animate(CurvedAnimation(parent: _logoController, curve: Curves.easeInOut));
-    _logoOpacity = Tween<double>(begin: 0.8, end: 1.0).animate(CurvedAnimation(parent: _logoController, curve: Curves.easeInOut));
+    _logoController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat(reverse: true);
+    _logoScale = Tween<double>(begin: 1.0, end: 1.05).animate(
+      CurvedAnimation(parent: _logoController, curve: Curves.easeInOut),
+    );
+    _logoOpacity = Tween<double>(begin: 0.85, end: 1.0).animate(
+      CurvedAnimation(parent: _logoController, curve: Curves.easeInOut),
+    );
 
-    _progressController = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
+    _progressController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1900),
+    );
     _progressAnim = CurvedAnimation(parent: _progressController, curve: Curves.easeInOut);
     _progressController.forward();
 
-    _fadeController = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
+    _fadeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
     _fadeAnim = CurvedAnimation(parent: _fadeController, curve: Curves.easeIn);
 
-    // Boot step ticker
-    Timer.periodic(const Duration(milliseconds: 700), (t) {
-      if (!mounted) { t.cancel(); return; }
+    _stepTimer = Timer.periodic(const Duration(milliseconds: 520), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
       if (_stepIndex < _bootSteps.length - 1) {
-        setState(() { _stepIndex++; _statusText = _bootSteps[_stepIndex]; });
+        setState(() {
+          _stepIndex++;
+          _statusText = _bootSteps[_stepIndex];
+        });
       } else {
         t.cancel();
         _fadeController.forward().then((_) {
@@ -64,53 +80,33 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     });
   }
 
-  /// Startup permission gate: runtime dialogs first, then special-access
-  /// check. App continues to MainNavigation ONLY when core access is granted,
-  /// otherwise user lands on Permission Steps (1-tap enable) first.
+  /// Clean, non-hostile launch transition:
+  /// First launch -> 3-step Liquid Glass onboarding.
+  /// Returning user -> straight into MainNavigation.
   Future<void> _finishBoot() async {
-    if (_navigating) return;
+    if (_navigating || !mounted) return;
     _navigating = true;
 
-    // 1. Runtime system dialogs (need a live Activity — that's why they run
-    // here and not in main()). Android 13+: post notifications. Android 12+:
-    // exact alarms. Without these, alerts are silently blocked.
+    bool onboardingDone = false;
     try {
-      await Provider.of<ReminderProvider>(context, listen: false)
-          .requestPostNotifications();
+      final prefs = await SharedPreferences.getInstance();
+      onboardingDone = prefs.getBool('sdes_onboarding_done') ?? false;
     } catch (_) {}
-    try {
-      await Provider.of<ReminderProvider>(context, listen: false)
-          .requestExactAlarms();
-    } catch (_) {}
-    if (!mounted) return;
 
-    // 2. Special-access states (notification listener, overlay,
-    // accessibility, device admin, battery, exact alarm, usage).
-    bool coreReady = false;
-    try {
-      final perms =
-          Provider.of<SystemPermissionsProvider>(context, listen: false);
-      await perms.refresh();
-      coreReady = perms.coreReady;
-    } catch (_) {}
     if (!mounted) return;
-
-    // 3. Route: granted -> app, missing -> permission steps gate.
-    final Widget next = coreReady
-        ? const MainNavigation()
-        : const PermissionsSetupScreen(isStartupGate: true);
+    final Widget next = onboardingDone ? const MainNavigation() : const OnboardingScreen();
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => next,
-        transitionDuration: const Duration(milliseconds: 600),
-        transitionsBuilder: (_, anim, __, child) =>
-            FadeTransition(opacity: anim, child: child),
+        transitionDuration: const Duration(milliseconds: 480),
+        transitionsBuilder: (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
       ),
     );
   }
 
   @override
   void dispose() {
+    _stepTimer?.cancel();
     _logoController.dispose();
     _progressController.dispose();
     _fadeController.dispose();
@@ -120,32 +116,37 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: SDESColors.bgDeep,
+      backgroundColor: SDESColors.bg,
       body: Stack(
         children: [
-          // Cosmic ambient glows
-          Positioned(top: -60, left: -60, child: _glowBlob(SDESColors.violet, 300, 0.12)),
-          Positioned(bottom: -80, right: -60, child: _glowBlob(SDESColors.cyan, 260, 0.10)),
-          Positioned(top: MediaQuery.of(context).size.height * 0.4, left: -40, child: _glowBlob(SDESColors.violet.withOpacity(0.5), 180, 0.08)),
+          const DecoratedBox(
+            decoration: BoxDecoration(gradient: SDESColors.bgGradient),
+          ),
+          // Soft radial aurora glows
+          Positioned(top: -110, left: -100, child: _auroraOrb(SDESColors.violet, 380, 0.28)),
+          Positioned(bottom: -120, right: -90, child: _auroraOrb(SDESColors.cyan, 360, 0.24)),
+          Positioned(
+            top: MediaQuery.of(context).size.height * 0.36,
+            left: -80,
+            child: _auroraOrb(const Color(0xFF6366F1), 240, 0.16),
+          ),
 
-          // Star particles
+          // Twinkling star particles
           ..._buildStars(),
 
-          // Grid scanlines overlay
+          // Subtle futuristic grid overlay
           Positioned.fill(child: CustomPaint(painter: _GridPainter())),
 
-          // Main content
+          // Main animated content
           FadeTransition(
             opacity: Tween<double>(begin: 1.0, end: 0.0).animate(_fadeAnim),
             child: SafeArea(
               child: Column(
                 children: [
-                  // Logo section
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Logo
                         AnimatedBuilder(
                           animation: _logoController,
                           builder: (_, child) => Transform.scale(
@@ -154,20 +155,18 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                           ),
                           child: _buildLogo(),
                         ),
-                        const SizedBox(height: 32),
-                        // SDES wordmark
+                        const SizedBox(height: 30),
                         ShaderMask(
                           shaderCallback: (bounds) => const LinearGradient(
                             colors: [Colors.white, Color(0xFFCBD5E1), Color(0xFF38BDF8)],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                           ).createShader(bounds),
-                          child: const Text(
+                          child: Text(
                             'SDES',
-                            style: TextStyle(
-                              fontFamily: 'SpaceGrotesk',
-                              fontSize: 44,
-                              fontWeight: FontWeight.w900,
+                            style: SDESFonts.display(
+                              size: 46,
+                              weight: FontWeight.w900,
                               color: Colors.white,
                               letterSpacing: 12,
                             ),
@@ -176,72 +175,79 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                         const SizedBox(height: 8),
                         Text(
                           'YOUR EXECUTION COMPANION',
-                          style: TextStyle(
-                            fontFamily: 'JetBrainsMono',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: SDESColors.cyan.withOpacity(0.9),
+                          style: SDESFonts.mono(
+                            size: 11,
+                            weight: FontWeight.w700,
+                            color: SDESColors.cyanLight.withOpacity(0.95),
                             letterSpacing: 3,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Structured Daily Execution System',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 12,
+                          style: SDESFonts.body(
+                            size: 12,
                             color: SDESColors.textMuted,
                           ),
                         ),
-                        const SizedBox(height: 40),
-                        // Status indicator
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: SDESColors.surface.withOpacity(0.6),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: SDESColors.borderSlate),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _AnimatedDot(color: SDESColors.cyan),
-                              const SizedBox(width: 8),
-                              Text(
-                                _statusText,
-                                style: const TextStyle(
-                                  fontFamily: 'JetBrainsMono',
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: SDESColors.textSecondary,
-                                  letterSpacing: 0.5,
-                                ),
+                        const SizedBox(height: 36),
+                        // Frosted glass status pill
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.06),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: Colors.white.withOpacity(0.14)),
                               ),
-                            ],
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const _AnimatedDot(color: SDESColors.cyanLight),
+                                  const SizedBox(width: 9),
+                                  Text(
+                                    _statusText,
+                                    style: SDESFonts.mono(
+                                      size: 10,
+                                      weight: FontWeight.w600,
+                                      color: SDESColors.textSecondary,
+                                      letterSpacing: 0.6,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),
-                        // Progress bar
                         SizedBox(
-                          width: 200,
+                          width: 210,
                           child: AnimatedBuilder(
                             animation: _progressAnim,
                             builder: (_, __) => Stack(
                               children: [
                                 Container(
-                                  height: 3,
+                                  height: 4,
                                   decoration: BoxDecoration(
-                                    color: SDESColors.borderSlate,
-                                    borderRadius: BorderRadius.circular(2),
+                                    color: Colors.white.withOpacity(0.10),
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
                                 ),
                                 Container(
-                                  height: 3,
-                                  width: 200 * _progressAnim.value,
+                                  height: 4,
+                                  width: 210 * _progressAnim.value,
                                   decoration: BoxDecoration(
                                     gradient: SDESColors.violetCyanGradient,
-                                    borderRadius: BorderRadius.circular(2),
-                                    boxShadow: [BoxShadow(color: SDESColors.cyan.withOpacity(0.6), blurRadius: 6)],
+                                    borderRadius: BorderRadius.circular(999),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: SDESColors.cyanLight.withOpacity(0.65),
+                                        blurRadius: 8,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
@@ -251,14 +257,23 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                       ],
                     ),
                   ),
-                  // Footer
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 40),
+                    padding: const EdgeInsets.only(bottom: 36),
                     child: Column(
                       children: [
-                        const Text('Discipline today.', style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textSecondary)),
-                        const Text('A better tomorrow.', style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: SDESColors.textPrimary)),
-                        const SizedBox(height: 16),
+                        Text(
+                          'Discipline today.',
+                          style: SDESFonts.body(size: 13, color: SDESColors.textSecondary),
+                        ),
+                        Text(
+                          'A better tomorrow.',
+                          style: SDESFonts.body(
+                            size: 13,
+                            weight: FontWeight.w700,
+                            color: SDESColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -269,8 +284,6 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                             _footerTag('SYNCHRONIZED'),
                           ],
                         ),
-                        const SizedBox(height: 24),
-                        Container(width: 128, height: 4, decoration: BoxDecoration(color: SDESColors.textMuted.withOpacity(0.4), borderRadius: BorderRadius.circular(2))),
                       ],
                     ),
                   ),
@@ -285,8 +298,8 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
   Widget _buildLogo() {
     return Container(
-      width: 120,
-      height: 120,
+      width: 118,
+      height: 118,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
@@ -294,18 +307,18 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+        border: Border.all(color: Colors.white.withOpacity(0.32), width: 1.5),
         boxShadow: [
-          BoxShadow(color: SDESColors.violet.withOpacity(0.5), blurRadius: 30, spreadRadius: 5),
-          BoxShadow(color: SDESColors.cyan.withOpacity(0.3), blurRadius: 20),
+          BoxShadow(color: SDESColors.violet.withOpacity(0.55), blurRadius: 34, spreadRadius: 4),
+          BoxShadow(color: SDESColors.cyan.withOpacity(0.35), blurRadius: 22),
         ],
       ),
-      child: const Center(
+      child: Center(
         child: Text(
           'S',
-          style: TextStyle(
-            fontFamily: 'SpaceGrotesk',
-            fontSize: 52,
-            fontWeight: FontWeight.w900,
+          style: SDESFonts.display(
+            size: 52,
+            weight: FontWeight.w900,
             color: Colors.white,
           ),
         ),
@@ -313,32 +326,55 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     );
   }
 
-  Widget _glowBlob(Color color, double size, double opacity) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color.withOpacity(opacity),
+  Widget _auroraOrb(Color color, double size, double opacity) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              color.withOpacity(opacity),
+              color.withOpacity(opacity * 0.28),
+              Colors.transparent,
+            ],
+            stops: const [0.0, 0.48, 1.0],
+          ),
+        ),
       ),
     );
   }
 
   List<Widget> _buildStars() {
     final rng = [
-      [0.22, 0.18, 4.0], [0.78, 0.28, 6.0], [0.14, 0.38, 2.0],
-      [0.84, 0.46, 4.0], [0.19, 0.62, 4.0], [0.72, 0.74, 2.0],
-      [0.35, 0.82, 6.0], [0.62, 0.12, 4.0],
+      [0.20, 0.17, 4.0],
+      [0.78, 0.25, 6.0],
+      [0.14, 0.38, 2.5],
+      [0.84, 0.45, 4.0],
+      [0.19, 0.62, 4.0],
+      [0.72, 0.74, 2.5],
+      [0.35, 0.82, 5.0],
+      [0.62, 0.12, 4.0],
     ];
-    return rng.map((s) => Positioned(
-      left: MediaQuery.of(context).size.width * s[0],
-      top: MediaQuery.of(context).size.height * s[1],
-      child: _StarParticle(size: s[2]),
-    )).toList();
+    final size = MediaQuery.of(context).size;
+    return rng
+        .map((s) => Positioned(
+              left: size.width * s[0],
+              top: size.height * s[1],
+              child: _StarParticle(size: s[2]),
+            ))
+        .toList();
   }
 
-  Widget _footerTag(String t) => Text(t, style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 9, color: SDESColors.textMuted, letterSpacing: 1.5));
-  Widget _dot() => const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Text('•', style: TextStyle(color: SDESColors.cyan, fontSize: 9)));
+  Widget _footerTag(String t) => Text(
+        t,
+        style: SDESFonts.mono(size: 9, color: SDESColors.textMuted, letterSpacing: 1.5),
+      );
+  Widget _dot() => const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 6),
+        child: Text('•', style: TextStyle(color: SDESColors.cyanLight, fontSize: 10)),
+      );
 }
 
 class _StarParticle extends StatefulWidget {
@@ -356,12 +392,19 @@ class _StarParticleState extends State<_StarParticle> with SingleTickerProviderS
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (2500 + (widget.size * 400)).toInt()))..repeat(reverse: true);
-    _a = Tween<double>(begin: 0.15, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
+    _c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: (2400 + (widget.size * 380)).toInt()),
+    )..repeat(reverse: true);
+    _a = Tween<double>(begin: 0.18, end: 1.0)
+        .animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
   }
 
   @override
-  void dispose() { _c.dispose(); super.dispose(); }
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -393,11 +436,15 @@ class _AnimatedDotState extends State<_AnimatedDot> with SingleTickerProviderSta
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..repeat(reverse: true);
+    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 950))
+      ..repeat(reverse: true);
   }
 
   @override
-  void dispose() { _c.dispose(); super.dispose(); }
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -405,7 +452,11 @@ class _AnimatedDotState extends State<_AnimatedDot> with SingleTickerProviderSta
       animation: _c,
       builder: (_, __) => Opacity(
         opacity: 0.4 + _c.value * 0.6,
-        child: Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color)),
+        child: Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color),
+        ),
       ),
     );
   }
@@ -415,9 +466,9 @@ class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withOpacity(0.024)
       ..strokeWidth = 0.5;
-    const spacing = 24.0;
+    const spacing = 26.0;
     for (double x = 0; x < size.width; x += spacing) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }

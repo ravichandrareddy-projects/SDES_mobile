@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class SDESColors {
-  // Core Background Palette
-  static const Color bg = Color(0xFF07090E);
-  static const Color bgDeep = Color(0xFF0B0E14);
-  static const Color surface = Color(0xFF0E1322);
-  static const Color surfaceElevated = Color(0xFF111827);
-  static const Color card = Color(0xFF111522);
-  static const Color cardBorder = Color(0xFF1E2638);
+  // Core Aurora Obsidian Palette (matched to SDES Desktop)
+  static const Color bg = Color(0xFF050814);
+  static const Color bgDeep = Color(0xFF080D1C);
+  static const Color surface = Color(0xFF0E162B);
+  static const Color surfaceElevated = Color(0xFF14203C);
+  static const Color card = Color(0xFF101930);
+  static const Color cardBorder = Color(0x26FFFFFF);
+
+  // Liquid Glass Tokens
+  static const Color glassFill = Color(0x780F172A);
+  static const Color glassFillLight = Color(0x22FFFFFF);
+  static const Color glassFillDark = Color(0x990A1022);
+  static const Color glassRim = Color(0x28FFFFFF);
+  static const Color glassRimBright = Color(0x40FFFFFF);
+  static const Color glassSpecular = Color(0x30FFFFFF);
 
   // Brand Accents
   static const Color violet = Color(0xFF8B5CF6);
@@ -22,17 +31,17 @@ class SDESColors {
 
   // Text
   static const Color textPrimary = Color(0xFFF8FAFC);
-  static const Color textSecondary = Color(0xFF94A3B8);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color textCyan = Color(0xFF06B6D4);
-  static const Color textViolet = Color(0xFF8B5CF6);
+  static const Color textSecondary = Color(0xFFCBD5E1);
+  static const Color textMuted = Color(0xFF94A3B8);
+  static const Color textCyan = Color(0xFF22D3EE);
+  static const Color textViolet = Color(0xFFA78BFA);
 
   // Borders
-  static const Color borderViolet = Color(0x388B5CF6);
-  static const Color borderCyan = Color(0x3306B6D4);
-  static const Color borderSlate = Color(0xFF1E293B);
+  static const Color borderViolet = Color(0x558B5CF6);
+  static const Color borderCyan = Color(0x5006B6D4);
+  static const Color borderSlate = Color(0x24FFFFFF);
 
-  // Gradient definitions
+  // Gradients
   static const LinearGradient violetCyanGradient = LinearGradient(
     colors: [Color(0xFF8B5CF6), Color(0xFF06B6D4)],
     begin: Alignment.topLeft,
@@ -46,15 +55,61 @@ class SDESColors {
   );
 
   static const LinearGradient bgGradient = LinearGradient(
-    colors: [Color(0xFF0B0E14), Color(0xFF07090E)],
+    colors: [Color(0xFF080E22), Color(0xFF050814), Color(0xFF03050D)],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
 }
 
+class SDESFonts {
+  static TextStyle display({
+    double size = 22,
+    FontWeight weight = FontWeight.w800,
+    Color color = SDESColors.textPrimary,
+    double? letterSpacing,
+    double? height,
+  }) =>
+      GoogleFonts.spaceGrotesk(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        letterSpacing: letterSpacing,
+        height: height,
+      );
+
+  static TextStyle body({
+    double size = 14,
+    FontWeight weight = FontWeight.w500,
+    Color color = SDESColors.textPrimary,
+    double? height,
+  }) =>
+      GoogleFonts.inter(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: height,
+      );
+
+  static TextStyle mono({
+    double size = 11,
+    FontWeight weight = FontWeight.w600,
+    Color color = SDESColors.textSecondary,
+    double? letterSpacing,
+    double? height,
+  }) =>
+      GoogleFonts.jetBrainsMono(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        letterSpacing: letterSpacing,
+        height: height,
+      );
+}
+
 class SDESTheme {
   static ThemeData get darkTheme {
-    return ThemeData(
+    final base = ThemeData.dark();
+    return base.copyWith(
       brightness: Brightness.dark,
       scaffoldBackgroundColor: SDESColors.bg,
       primaryColor: SDESColors.violet,
@@ -62,60 +117,81 @@ class SDESTheme {
         primary: SDESColors.violet,
         secondary: SDESColors.cyan,
         surface: SDESColors.surface,
-        background: SDESColors.bg,
         error: SDESColors.crimson,
         onPrimary: Colors.white,
         onSecondary: Colors.white,
         onSurface: SDESColors.textPrimary,
-        onBackground: SDESColors.textPrimary,
         onError: Colors.white,
       ),
-      textTheme: const TextTheme(
-        displayLarge: TextStyle(fontSize: 36, fontWeight: FontWeight.w700, color: SDESColors.textPrimary),
-        displayMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: SDESColors.textPrimary),
-        headlineLarge: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: SDESColors.textPrimary),
-        headlineMedium: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: SDESColors.textPrimary),
-        titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: SDESColors.textPrimary),
-        titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: SDESColors.textPrimary),
-        bodyLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w400, color: SDESColors.textPrimary),
-        bodyMedium: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: SDESColors.textSecondary),
-        labelLarge: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: SDESColors.textSecondary, letterSpacing: 0.8, fontFamily: 'monospace'),
-        labelSmall: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: SDESColors.textMuted, letterSpacing: 1.2, fontFamily: 'monospace'),
+      textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(
+        bodyColor: SDESColors.textPrimary,
+        displayColor: SDESColors.textPrimary,
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: SDESColors.bgDeep,
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: SDESColors.textPrimary),
-        iconTheme: IconThemeData(color: SDESColors.textPrimary),
+        titleTextStyle: SDESFonts.display(size: 19, weight: FontWeight.w700),
+        iconTheme: const IconThemeData(color: SDESColors.textPrimary),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: SDESColors.bgDeep,
-        selectedItemColor: SDESColors.cyan,
-        unselectedItemColor: SDESColors.textMuted,
-        type: BottomNavigationBarType.fixed,
-        elevation: 0,
+      dividerTheme: DividerThemeData(
+        color: Colors.white.withOpacity(0.08),
+        thickness: 1,
       ),
-      dividerTheme: const DividerThemeData(color: SDESColors.borderSlate, thickness: 1),
       cardTheme: CardThemeData(
-        color: SDESColors.surface,
+        color: SDESColors.glassFill,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: SDESColors.borderSlate)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: SDESColors.glassRim),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: SDESColors.surface,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: SDESColors.borderSlate)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: SDESColors.cyan, width: 1.5)),
-        hintStyle: const TextStyle(color: SDESColors.textMuted, fontSize: 14),
-        labelStyle: const TextStyle(color: SDESColors.textSecondary, fontSize: 14),
+        fillColor: const Color(0x66080E20),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: SDESColors.glassRim),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: SDESColors.glassRim),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: SDESColors.cyanLight, width: 1.5),
+        ),
+        hintStyle: SDESFonts.body(size: 13, color: SDESColors.textMuted),
+        labelStyle: SDESFonts.body(size: 13, color: SDESColors.textSecondary),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: const Color(0xE60F172A),
+        contentTextStyle: SDESFonts.body(size: 13, color: SDESColors.textPrimary),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: SDESColors.glassRim),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: const Color(0xEB0E162B),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: SDESColors.glassRim),
+        ),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: MaterialStateProperty.resolveWith((s) =>
-            s.contains(MaterialState.selected) ? SDESColors.cyan : SDESColors.textMuted),
-        trackColor: MaterialStateProperty.resolveWith((s) =>
-            s.contains(MaterialState.selected) ? SDESColors.cyan.withOpacity(0.4) : SDESColors.borderSlate),
+        thumbColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? SDESColors.cyanLight : SDESColors.textMuted),
+        trackColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? SDESColors.cyan.withOpacity(0.35)
+                : Colors.white.withOpacity(0.10)),
+        trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? SDESColors.cyanLight.withOpacity(0.6)
+                : Colors.white.withOpacity(0.14)),
       ),
     );
   }
 }
-

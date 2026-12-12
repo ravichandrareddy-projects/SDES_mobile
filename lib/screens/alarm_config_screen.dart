@@ -1,6 +1,6 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/alarm_provider.dart';
@@ -18,22 +18,28 @@ class AlarmConfigScreen extends StatelessWidget {
     final labelController = TextEditingController(text: existing?.label ?? 'Wake Up & Grind');
     bool useVoice = existing?.useVoice ?? true;
     List<bool> repeatDays = existing != null ? List.from(existing.repeatDays) : List.filled(7, true);
-    final dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const dayNames = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: SDESColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (sheetCtx, setSheetState) {
-            return Padding(
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
               padding: EdgeInsets.only(
-                top: 24,
+                top: 22,
                 left: 20,
                 right: 20,
                 bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xEC0E162B),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border.all(color: SDESColors.glassRim),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -43,68 +49,49 @@ class AlarmConfigScreen extends StatelessWidget {
                     children: [
                       Text(
                         existing == null ? 'Set New Alarm' : 'Edit Alarm',
-                        style: const TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 20, fontWeight: FontWeight.w700, color: SDESColors.textPrimary),
+                        style: SDESFonts.display(size: 20, weight: FontWeight.w800),
                       ),
                       const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, color: SDESColors.textMuted),
-                        onPressed: () => Navigator.pop(sheetCtx),
+                      GlassIconButton(
+                        icon: Icons.close_rounded,
+                        size: 36,
+                        onTap: () => Navigator.pop(sheetCtx),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-
-                  // Time Picker Display Button
-                  GestureDetector(
+                  GlassCard(
+                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                    borderRadius: 18,
+                    borderColor: SDESColors.amber.withOpacity(0.45),
                     onTap: () async {
                       final picked = await showTimePicker(context: sheetCtx, initialTime: selectedTime);
-                      if (picked != null) {
-                        setSheetState(() => selectedTime = picked);
-                      }
+                      if (picked != null) setSheetState(() => selectedTime = picked);
                     },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: SDESColors.amber.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: SDESColors.amber.withOpacity(0.4)),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.alarm_rounded, size: 28, color: SDESColors.amber),
-                          const SizedBox(width: 12),
-                          Text(
-                            selectedTime.format(sheetCtx),
-                            style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 32, fontWeight: FontWeight.w800, color: SDESColors.textPrimary),
-                          ),
-                        ],
-                      ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.alarm_rounded, size: 28, color: SDESColors.amber),
+                        const SizedBox(width: 12),
+                        Text(
+                          selectedTime.format(sheetCtx),
+                          style: SDESFonts.mono(
+                              size: 30, weight: FontWeight.w800, color: SDESColors.textPrimary),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Alarm Label
-                  const Text('ALARM LABEL', style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 10, color: SDESColors.textMuted)),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: labelController,
-                    style: const TextStyle(fontFamily: 'Inter', color: SDESColors.textPrimary),
-                    decoration: InputDecoration(
-                      hintText: 'e.g. Call Mom, Eat Dinner, Morning Wakeup',
-                      hintStyle: const TextStyle(color: SDESColors.textMuted),
-                      filled: true,
-                      fillColor: SDESColors.bg,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: SDESColors.borderSlate)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: SDESColors.borderSlate)),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: SDESColors.amber)),
+                    style: SDESFonts.body(size: 14),
+                    decoration: const InputDecoration(
+                      labelText: 'Alarm Label',
+                      hintText: 'e.g. Morning Deep Work',
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Repeat Days Chips
-                  const Text('REPEAT DAYS', style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 10, color: SDESColors.textMuted)),
+                  const SizedBox(height: 14),
+                  Text('REPEAT DAYS', style: SDESFonts.mono(size: 10, color: SDESColors.textMuted)),
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -116,17 +103,18 @@ class AlarmConfigScreen extends StatelessWidget {
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
-                            color: sel ? SDESColors.amber.withOpacity(0.25) : SDESColors.bg,
+                            color: sel ? SDESColors.amber.withOpacity(0.24) : Colors.white.withOpacity(0.05),
                             shape: BoxShape.circle,
-                            border: Border.all(color: sel ? SDESColors.amber : SDESColors.borderSlate),
+                            border: Border.all(
+                              color: sel ? SDESColors.amber : Colors.white.withOpacity(0.14),
+                            ),
                           ),
                           child: Center(
                             child: Text(
-                              dayNames[i][0],
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 12,
-                                fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+                              dayNames[i],
+                              style: SDESFonts.body(
+                                size: 12,
+                                weight: sel ? FontWeight.w700 : FontWeight.w500,
                                 color: sel ? SDESColors.amber : SDESColors.textMuted,
                               ),
                             ),
@@ -135,56 +123,52 @@ class AlarmConfigScreen extends StatelessWidget {
                       );
                     }),
                   ),
-                  const SizedBox(height: 16),
-
-                  // TTS Voice Alert Toggle & Preview
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: SDESColors.bg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: SDESColors.borderSlate),
-                    ),
+                  const SizedBox(height: 14),
+                  GlassCard(
+                    padding: const EdgeInsets.all(13),
+                    borderRadius: 16,
                     child: Column(
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.record_voice_over_rounded, color: SDESColors.cyan, size: 20),
+                            const Icon(Icons.record_voice_over_rounded, color: SDESColors.cyanLight, size: 20),
                             const SizedBox(width: 10),
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Loud Voice Alert', style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: SDESColors.textPrimary)),
-                                  Text('Speaks: "Hey [Name], wake up!"', style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: SDESColors.textMuted)),
+                                  Text('Loud Voice Alert',
+                                      style: SDESFonts.body(size: 13, weight: FontWeight.w700)),
+                                  Text('Speaks: "Hey ${userProfile.name}, wake up!"',
+                                      style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
                                 ],
                               ),
                             ),
                             SDESToggle(
                               value: useVoice,
                               onChanged: (v) => setSheetState(() => useVoice = v),
-                              activeColor: SDESColors.cyan,
+                              activeColor: SDESColors.cyanLight,
                             ),
                           ],
                         ),
                         if (useVoice) ...[
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           SDESButton(
-                            label: 'TEST VOICE ALERT NOW',
+                            label: 'TEST VOICE ALERT',
                             icon: Icons.volume_up_rounded,
+                            isSmall: true,
                             isOutlined: true,
                             onTap: () {
-                              final alarmProv = context.read<AlarmProvider>();
-                              alarmProv.speakAlarm(userProfile.name, labelController.text.trim());
+                              context
+                                  .read<AlarmProvider>()
+                                  .speakAlarm(userProfile.name, labelController.text.trim());
                             },
                           ),
                         ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-
-                  // Save Alarm Button
+                  const SizedBox(height: 20),
                   SDESButton(
                     label: existing == null ? 'SET ALARM' : 'SAVE ALARM',
                     icon: Icons.alarm_add_rounded,
@@ -200,22 +184,20 @@ class AlarmConfigScreen extends StatelessWidget {
                         useVoice: useVoice,
                         userName: userProfile.name,
                       );
-
                       if (existing == null) {
                         await alarmProv.addAlarm(newAlarm);
                       } else {
                         await alarmProv.updateAlarm(newAlarm);
                       }
-
                       if (sheetCtx.mounted) Navigator.pop(sheetCtx);
                     },
                   ),
                 ],
               ),
-            );
-          },
-        );
-      },
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -224,55 +206,62 @@ class AlarmConfigScreen extends StatelessWidget {
     return Consumer<AlarmProvider>(
       builder: (context, alarmProv, _) {
         final alarms = alarmProv.alarms;
-
         return Scaffold(
           backgroundColor: SDESColors.bg,
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _showAddAlarmSheet(context),
-            backgroundColor: SDESColors.amber,
-            icon: const Icon(Icons.add_alarm_rounded, color: Colors.black),
-            label: const Text('Add Alarm', style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, color: Colors.black)),
+          floatingActionButton: SDESButton(
+            label: 'Add Alarm',
+            icon: Icons.add_alarm_rounded,
+            isSmall: true,
+            gradient: const [SDESColors.amber, SDESColors.rose],
+            onTap: () => _showAddAlarmSheet(context),
           ),
           body: CosmicBackground(
             primaryGlowColor: SDESColors.amber,
             child: SafeArea(
               child: Column(
                 children: [
-                  const SDESStatusBar(),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
                     child: Row(
                       children: [
-                        GestureDetector(
+                        GlassIconButton(
+                          icon: Icons.arrow_back_ios_new_rounded,
                           onTap: () => Navigator.pop(context),
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(color: SDESColors.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: SDESColors.borderSlate)),
-                            child: const Icon(Icons.arrow_back_ios_new_rounded, size: 16, color: SDESColors.textSecondary),
-                          ),
                         ),
                         const SizedBox(width: 12),
-                        const Text('Alarms & Voice Alerts', style: TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 20, fontWeight: FontWeight.w700, color: SDESColors.textPrimary)),
+                        Text('Alarms & Voice Alerts',
+                            style: SDESFonts.display(size: 20, weight: FontWeight.w800)),
                       ],
                     ),
                   ),
                   Expanded(
                     child: alarms.isEmpty
                         ? Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.alarm_off_rounded, size: 64, color: SDESColors.textMuted.withOpacity(0.4)),
-                                const SizedBox(height: 16),
-                                const Text('No alarms scheduled', style: TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 18, color: SDESColors.textMuted)),
-                                const SizedBox(height: 8),
-                                const Text('Tap "Add Alarm" to set a voice wake-up alarm', style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textMuted)),
-                              ],
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 28),
+                              child: GlassCard(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.alarm_off_rounded,
+                                        size: 52, color: SDESColors.amber.withOpacity(0.55)),
+                                    const SizedBox(height: 12),
+                                    Text('No alarms scheduled',
+                                        style: SDESFonts.display(size: 18, weight: FontWeight.w700)),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Tap "Add Alarm" to schedule a spoken wake-up alarm.',
+                                      style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           )
                         : ListView.builder(
-                            padding: const EdgeInsets.all(20),
+                            padding: const EdgeInsets.fromLTRB(20, 10, 20, 90),
                             itemCount: alarms.length,
                             itemBuilder: (ctx, i) {
                               final alarm = alarms[i];
@@ -280,76 +269,81 @@ class AlarmConfigScreen extends StatelessWidget {
                                 key: Key(alarm.id),
                                 direction: DismissDirection.endToStart,
                                 background: Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
                                   alignment: Alignment.centerRight,
                                   padding: const EdgeInsets.only(right: 20),
-                                  color: SDESColors.rose,
+                                  decoration: BoxDecoration(
+                                    color: SDESColors.crimson.withOpacity(0.85),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
                                   child: const Icon(Icons.delete_rounded, color: Colors.white),
                                 ),
                                 onDismissed: (_) => alarmProv.deleteAlarm(alarm.id),
-                                child: Container(
+                                child: GlassCard(
                                   margin: const EdgeInsets.only(bottom: 12),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(16),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: alarm.isEnabled ? SDESColors.surface : SDESColors.surface.withOpacity(0.5),
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(color: alarm.isEnabled ? SDESColors.amber.withOpacity(0.6) : SDESColors.borderSlate),
+                                  padding: const EdgeInsets.all(16),
+                                  borderRadius: 20,
+                                  borderColor: alarm.isEnabled
+                                      ? SDESColors.amber.withOpacity(0.5)
+                                      : SDESColors.glassRim,
+                                  onTap: () => _showAddAlarmSheet(context, alarm),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 4,
+                                        height: 50,
+                                        decoration: BoxDecoration(
+                                          color: alarm.isEnabled ? SDESColors.amber : SDESColors.textMuted,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
                                       ),
-                                      child: IntrinsicHeight(
-                                        child: Row(
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Container(
-                                              width: 4,
-                                              color: alarm.isEnabled ? SDESColors.amber : SDESColors.borderSlate,
-                                            ),
-                                            Expanded(
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(16),
-                                                child: Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: GestureDetector(
-                                                        onTap: () => _showAddAlarmSheet(context, alarm),
-                                                        child: Column(
-                                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                                          children: [
-                                                            Text(
-                                                              alarm.timeString,
-                                                              style: TextStyle(
-                                                                fontFamily: 'JetBrainsMono',
-                                                                fontSize: 28,
-                                                                fontWeight: FontWeight.w800,
-                                                                color: alarm.isEnabled ? SDESColors.textPrimary : SDESColors.textMuted,
-                                                              ),
-                                                            ),
-                                                            const SizedBox(height: 4),
-                                                            Row(
-                                                              children: [
-                                                                Text(alarm.label, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textSecondary)),
-                                                                if (alarm.useVoice) ...[
-                                                                  const SizedBox(width: 8),
-                                                                  SDESBadge(text: 'VOICE TTS', color: SDESColors.cyan, fontSize: 7),
-                                                                ],
-                                                              ],
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    SDESToggle(
-                                                      value: alarm.isEnabled,
-                                                      onChanged: (_) => alarmProv.toggleAlarm(alarm.id),
-                                                      activeColor: SDESColors.amber,
-                                                    ),
-                                                  ],
-                                                ),
+                                            Text(
+                                              alarm.timeString,
+                                              style: SDESFonts.mono(
+                                                size: 26,
+                                                weight: FontWeight.w800,
+                                                color: alarm.isEnabled
+                                                    ? SDESColors.textPrimary
+                                                    : SDESColors.textMuted,
                                               ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    alarm.label,
+                                                    style: SDESFonts.body(
+                                                      size: 13,
+                                                      color: SDESColors.textSecondary,
+                                                    ),
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                if (alarm.useVoice) ...[
+                                                  const SizedBox(width: 8),
+                                                  const SDESBadge(
+                                                    text: 'VOICE TTS',
+                                                    color: SDESColors.cyanLight,
+                                                    fontSize: 7.5,
+                                                  ),
+                                                ],
+                                              ],
                                             ),
                                           ],
                                         ),
                                       ),
-                                    ),
+                                      SDESToggle(
+                                        value: alarm.isEnabled,
+                                        onChanged: (_) => alarmProv.toggleAlarm(alarm.id),
+                                        activeColor: SDESColors.amber,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );

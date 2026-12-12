@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
@@ -5,298 +6,334 @@ import '../widgets/shared_widgets.dart';
 import '../providers/settings_provider.dart';
 import '../providers/user_profile_provider.dart';
 import '../providers/system_permissions_provider.dart';
+import '../providers/focus_provider.dart';
 import 'permissions_setup_screen.dart';
+import 'app_blocked_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  Future<void> _pickMinutes(
+    BuildContext context, {
+    required String title,
+    required List<int> options,
+    required int current,
+    required ValueChanged<int> onPicked,
+  }) async {
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            decoration: BoxDecoration(
+              color: const Color(0xEB0E162B),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border.all(color: SDESColors.glassRim),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: SDESFonts.display(size: 18, weight: FontWeight.w700)),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: options.map((m) {
+                    return GlassChip(
+                      label: '$m min',
+                      selected: m == current,
+                      accent: SDESColors.cyanLight,
+                      onTap: () {
+                        onPicked(m);
+                        Navigator.pop(ctx);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickEnforcement(
+    BuildContext context,
+    SettingsProvider settings,
+    FocusProvider focus,
+  ) async {
+    const levels = ['soft', 'normal', 'strict', 'hardcore'];
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            decoration: BoxDecoration(
+              color: const Color(0xEB0E162B),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border.all(color: SDESColors.glassRim),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Enforcement Level', style: SDESFonts.display(size: 18, weight: FontWeight.w700)),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: levels.map((lvl) {
+                    return GlassChip(
+                      label: lvl.toUpperCase(),
+                      selected: settings.enforceLevel == lvl,
+                      accent: lvl == 'hardcore' ? SDESColors.crimson : SDESColors.violetLight,
+                      onTap: () {
+                        settings.setEnforceLevel(lvl);
+                        final mapped = EnforcementLevel.values.firstWhere(
+                          (e) => e.name == lvl,
+                          orElse: () => EnforcementLevel.strict,
+                        );
+                        focus.setEnforcementLevel(mapped);
+                        Navigator.pop(ctx);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Consumer2<SettingsProvider, UserProfileProvider>(
-      builder: (context, settings, profile, _) {
-        return Scaffold(backgroundColor: SDESColors.bg, body: CosmicBackground(
-          child: SafeArea(
-            child: Column(
-              children: [
-                const SDESStatusBar(),
-                // Header
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          width: 36, height: 36,
-                          decoration: BoxDecoration(color: SDESColors.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: SDESColors.borderSlate)),
-                          child: const Icon(Icons.arrow_back_ios_new_rounded, size: 16, color: SDESColors.textSecondary),
+    return Consumer3<SettingsProvider, UserProfileProvider, FocusProvider>(
+      builder: (context, settings, profile, focus, _) {
+        return Scaffold(
+          backgroundColor: SDESColors.bg,
+          body: CosmicBackground(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                    child: Row(
+                      children: [
+                        GlassIconButton(
+                          icon: Icons.arrow_back_ios_new_rounded,
+                          onTap: () => Navigator.pop(context),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text('Settings', style: TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 20, fontWeight: FontWeight.w700, color: SDESColors.textPrimary)),
-                    ],
+                        const SizedBox(width: 12),
+                        Text('Settings', style: SDESFonts.display(size: 21, weight: FontWeight.w800)),
+                      ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    children: [
-                      _SectionTitle(title: 'MY PROFILE'),
-                      GlassCard(
-                        child: Column(
-                          children: [
-                            // Avatar + name row
-                            Row(
-                              children: [
-                                Container(
-                                  width: 52, height: 52,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(colors: [SDESColors.violet, SDESColors.cyan]),
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Center(
-                                    child: Text(profile.initials, style: const TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(profile.name, style: const TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 16, fontWeight: FontWeight.w700, color: SDESColors.textPrimary)),
-                                      if (profile.age > 0)
-                                        Text('Age ${profile.age}', style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: SDESColors.textMuted)),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Divider(height: 24),
-                            _ProfileField(
-                              label: 'Name',
-                              value: profile.name == 'Warrior' ? '' : profile.name,
-                              hint: 'Your name',
-                              onSave: (v) => profile.setName(v),
-                            ),
-                            const Divider(),
-                            _ProfileField(
-                              label: 'Age',
-                              value: profile.age > 0 ? profile.age.toString() : '',
-                              hint: 'Your age',
-                              keyboardType: TextInputType.number,
-                              onSave: (v) => profile.setAge(int.tryParse(v) ?? 0),
-                            ),
-                            const Divider(),
-                            _ProfileField(
-                              label: 'Daily Goal',
-                              value: profile.goal,
-                              hint: 'e.g. Complete 3 deep work sessions',
-                              onSave: (v) => profile.setGoal(v),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      _SectionTitle(title: 'FOCUS PARAMETERS'),
-                      GlassCard(
-                        child: Column(
-                          children: [
-                            _SettingRow(
-                              label: 'Focus Duration (min)',
-                              value: settings.focusDurationMinutes.toString(),
-                              onTap: () {},
-                            ),
-                            const Divider(),
-                            _SettingRow(
-                              label: 'Break Duration (min)',
-                              value: settings.breakDurationMinutes.toString(),
-                              onTap: () {},
-                            ),
-                            const Divider(),
-                            _SettingToggle(
-                              label: 'Auto-start Breaks',
-                              value: settings.autoStartBreak,
-                              onChanged: (_) => settings.toggleAutoStartBreak(),
-                            ),
-                            const Divider(),
-                            _SettingToggle(
-                              label: 'Auto-start Focus',
-                              value: settings.autoStartFocus,
-                              onChanged: (_) => settings.toggleAutoStartFocus(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      _SectionTitle(title: 'ENFORCEMENT'),
-                      GlassCard(
-                        child: Column(
-                          children: [
-                            _SettingRow(
-                              label: 'Enforcement Level',
-                              value: settings.enforceLevel.toUpperCase(),
-                              valueColor: SDESColors.violet,
-                              onTap: () {},
-                            ),
-                            const Divider(),
-                            _SettingToggle(
-                              label: 'Mask Sensitive Tasks',
-                              value: settings.maskSensitive,
-                              onChanged: (_) => settings.toggleMaskSensitive(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      _SectionTitle(title: 'PERMISSIONS (1-TAP ENABLE)'),
-                      Consumer<SystemPermissionsProvider>(
-                        builder: (context, perms, _) => GlassCard(
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+                      children: [
+                        const _SectionTitle(title: 'MY PROFILE'),
+                        GlassCard(
                           child: Column(
                             children: [
-                              _PermissionRow(
-                                label: 'Notification Access',
-                                isGranted: perms.notification,
-                                onTap: () async {
-                                  await perms.openNotification();
-                                  await Future.delayed(
-                                      const Duration(milliseconds: 800));
-                                  await perms.refresh();
-                                },
-                              ),
-                              const Divider(),
-                              _PermissionRow(
-                                label: 'Overlay Permission',
-                                isGranted: perms.overlay,
-                                onTap: () async {
-                                  await perms.openOverlay();
-                                  await Future.delayed(
-                                      const Duration(milliseconds: 800));
-                                  await perms.refresh();
-                                },
-                              ),
-                              const Divider(),
-                              _PermissionRow(
-                                label: 'Accessibility (Blocking)',
-                                isGranted: perms.accessibility,
-                                onTap: () async {
-                                  await perms.openAccessibility();
-                                  await Future.delayed(
-                                      const Duration(milliseconds: 800));
-                                  await perms.refresh();
-                                },
-                              ),
-                              const Divider(),
-                              _PermissionRow(
-                                label: 'Device Admin',
-                                isGranted: perms.deviceAdmin,
-                                onTap: () async {
-                                  await perms.openDeviceAdmin();
-                                  await Future.delayed(
-                                      const Duration(milliseconds: 800));
-                                  await perms.refresh();
-                                },
-                              ),
-                              const Divider(),
-                              _PermissionRow(
-                                label: 'Battery Unrestricted',
-                                isGranted: perms.battery,
-                                onTap: () async {
-                                  await perms.openBattery();
-                                  await Future.delayed(
-                                      const Duration(milliseconds: 800));
-                                  await perms.refresh();
-                                },
-                              ),
-                              const Divider(),
-                              _PermissionRow(
-                                label: 'Exact Alarms',
-                                isGranted: perms.exactAlarm,
-                                onTap: () async {
-                                  await perms.openExactAlarm();
-                                  await Future.delayed(
-                                      const Duration(milliseconds: 800));
-                                  await perms.refresh();
-                                },
-                              ),
-                              const Divider(),
-                              _PermissionRow(
-                                label: 'Usage Access',
-                                isGranted: perms.usage,
-                                onTap: () async {
-                                  await perms.openUsage();
-                                  await Future.delayed(
-                                      const Duration(milliseconds: 800));
-                                  await perms.refresh();
-                                },
-                              ),
-                              const Divider(),
-                              InkWell(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (_) =>
-                                            const PermissionsSetupScreen()),
-                                  );
-                                },
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 12),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                          child: Text('Open Permission Steps',
-                                              style: TextStyle(
-                                                  fontFamily: 'Inter',
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w700,
-                                                  color:
-                                                      SDESColors.textPrimary))),
-                                      Icon(
-                                          Icons.arrow_forward_ios_rounded,
-                                          size: 12,
-                                          color: SDESColors.textMuted),
-                                    ],
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 52,
+                                    height: 52,
+                                    decoration: BoxDecoration(
+                                      gradient: SDESColors.violetCyanGradient,
+                                      borderRadius: BorderRadius.circular(17),
+                                      border: Border.all(color: Colors.white.withOpacity(0.25)),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        profile.initials,
+                                        style: SDESFonts.display(size: 20, color: Colors.white),
+                                      ),
+                                    ),
                                   ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(profile.name,
+                                            style: SDESFonts.display(size: 16, weight: FontWeight.w700)),
+                                        if (profile.age > 0)
+                                          Text('Age ${profile.age}',
+                                              style: SDESFonts.body(size: 12, color: SDESColors.textMuted)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Divider(height: 24),
+                              _ProfileField(
+                                label: 'Name',
+                                value: profile.name == 'Warrior' ? '' : profile.name,
+                                hint: 'Your name',
+                                onSave: profile.setName,
+                              ),
+                              const Divider(),
+                              _ProfileField(
+                                label: 'Age',
+                                value: profile.age > 0 ? profile.age.toString() : '',
+                                hint: 'Your age',
+                                keyboardType: TextInputType.number,
+                                onSave: (v) => profile.setAge(int.tryParse(v) ?? 0),
+                              ),
+                              const Divider(),
+                              _ProfileField(
+                                label: 'Goal',
+                                value: profile.goal,
+                                hint: 'e.g. Complete 3 deep work sessions',
+                                onSave: profile.setGoal,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
+                        const _SectionTitle(title: 'FOCUS PARAMETERS'),
+                        GlassCard(
+                          child: Column(
+                            children: [
+                              _SettingRow(
+                                label: 'Default Focus Duration',
+                                value: '${settings.focusDurationMinutes} min',
+                                onTap: () => _pickMinutes(
+                                  context,
+                                  title: 'Default Focus Duration',
+                                  options: const [25, 45, 50, 60, 90, 120],
+                                  current: settings.focusDurationMinutes,
+                                  onPicked: settings.setFocusDuration,
+                                ),
+                              ),
+                              const Divider(),
+                              _SettingRow(
+                                label: 'Default Break Duration',
+                                value: '${settings.breakDurationMinutes} min',
+                                onTap: () => _pickMinutes(
+                                  context,
+                                  title: 'Default Break Duration',
+                                  options: const [5, 10, 15, 20, 30],
+                                  current: settings.breakDurationMinutes,
+                                  onPicked: settings.setBreakDuration,
+                                ),
+                              ),
+                              const Divider(),
+                              _SettingToggle(
+                                label: 'Auto-start Breaks',
+                                value: settings.autoStartBreak,
+                                onChanged: (_) => settings.toggleAutoStartBreak(),
+                              ),
+                              const Divider(),
+                              _SettingToggle(
+                                label: 'Auto-start Focus',
+                                value: settings.autoStartFocus,
+                                onChanged: (_) => settings.toggleAutoStartFocus(),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
+                        const _SectionTitle(title: 'ENFORCEMENT & PERMISSIONS'),
+                        GlassCard(
+                          child: Column(
+                            children: [
+                              _SettingRow(
+                                label: 'Enforcement Level',
+                                value: settings.enforceLevel.toUpperCase(),
+                                valueColor: SDESColors.violetLight,
+                                onTap: () => _pickEnforcement(context, settings, focus),
+                              ),
+                              const Divider(),
+                              _SettingToggle(
+                                label: 'Mask Sensitive Tasks',
+                                value: settings.maskSensitive,
+                                onChanged: (_) => settings.toggleMaskSensitive(),
+                              ),
+                              const Divider(),
+                              Consumer<SystemPermissionsProvider>(
+                                builder: (context, perms, _) => _SettingRow(
+                                  label: 'Shield Permissions Manager',
+                                  value: '${perms.grantedCount}/${perms.totalCount}',
+                                  valueColor: perms.blockingReady ? SDESColors.emerald : SDESColors.amber,
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
+                                  ),
+                                ),
+                              ),
+                              const Divider(),
+                              _SettingRow(
+                                label: 'Preview Block Screen',
+                                value: 'TEST',
+                                valueColor: SDESColors.crimson,
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const AppBlockedScreen()),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      _SectionTitle(title: 'DISPLAY & FEEDBACK'),
-                      GlassCard(
-                        child: Column(
-                          children: [
-                            _SettingToggle(label: 'Ambient Animations', value: settings.ambientAnimations, onChanged: settings.setAmbientAnimations),
-                            const Divider(),
-                            _SettingToggle(label: 'Haptic Feedback', value: settings.hapticFeedback, onChanged: settings.setHapticFeedback),
-                          ],
+                        const SizedBox(height: 18),
+
+                        const _SectionTitle(title: 'DISPLAY & FEEDBACK'),
+                        GlassCard(
+                          child: Column(
+                            children: [
+                              _SettingToggle(
+                                label: 'Ambient Animations',
+                                value: settings.ambientAnimations,
+                                onChanged: settings.setAmbientAnimations,
+                              ),
+                              const Divider(),
+                              _SettingToggle(
+                                label: 'Haptic Feedback',
+                                value: settings.hapticFeedback,
+                                onChanged: settings.setHapticFeedback,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 32),
-                      SDESButton(
-                        label: 'SAVE SETTINGS',
-                        icon: Icons.save_rounded,
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Settings saved successfully'),
-                              backgroundColor: SDESColors.emerald,
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                          Navigator.pop(context);
-                        },
-                      ),
-                      const SizedBox(height: 32),
-                    ],
+                        const SizedBox(height: 26),
+                        SDESButton(
+                          label: 'DONE',
+                          icon: Icons.check_rounded,
+                          onTap: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('All settings saved automatically!'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                            Navigator.pop(context);
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ));
+        );
       },
     );
   }
@@ -310,7 +347,10 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(title, style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 10, fontWeight: FontWeight.w600, color: SDESColors.textMuted, letterSpacing: 1.5)),
+      child: Text(
+        title,
+        style: SDESFonts.mono(size: 10, weight: FontWeight.w700, color: SDESColors.textMuted, letterSpacing: 1.5),
+      ),
     );
   }
 }
@@ -321,18 +361,27 @@ class _SettingRow extends StatelessWidget {
   final Color? valueColor;
   final VoidCallback onTap;
 
-  const _SettingRow({required this.label, required this.value, this.valueColor, required this.onTap});
+  const _SettingRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textPrimary))),
-            Text(value, style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: valueColor ?? SDESColors.textSecondary)),
+            Expanded(child: Text(label, style: SDESFonts.body(size: 13, weight: FontWeight.w600))),
+            Text(
+              value,
+              style: SDESFonts.mono(size: 11, color: valueColor ?? SDESColors.textSecondary, weight: FontWeight.w700),
+            ),
             const SizedBox(width: 8),
             const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: SDESColors.textMuted),
           ],
@@ -352,40 +401,12 @@ class _SettingToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textPrimary))),
+          Expanded(child: Text(label, style: SDESFonts.body(size: 13, weight: FontWeight.w600))),
           SDESToggle(value: value, onChanged: onChanged),
         ],
-      ),
-    );
-  }
-}
-
-class _PermissionRow extends StatelessWidget {
-  final String label;
-  final bool isGranted;
-  final VoidCallback onTap;
-
-  const _PermissionRow({required this.label, required this.isGranted, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textPrimary))),
-            SDESBadge(
-              text: isGranted ? 'GRANTED' : 'REQUIRED',
-              color: isGranted ? SDESColors.emerald : SDESColors.amber,
-              fontSize: 8,
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -428,27 +449,29 @@ class _ProfileFieldState extends State<_ProfileField> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           SizedBox(
-            width: 80,
-            child: Text(widget.label, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textPrimary)),
+            width: 68,
+            child: Text(widget.label, style: SDESFonts.body(size: 13, weight: FontWeight.w600)),
           ),
           Expanded(
             child: TextField(
               controller: _ctrl,
               keyboardType: widget.keyboardType,
-              style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textSecondary),
+              style: SDESFonts.body(size: 13, color: SDESColors.textSecondary),
               decoration: InputDecoration(
                 hintText: widget.hint,
-                hintStyle: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textMuted),
+                filled: false,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
+              onChanged: widget.onSave,
               onSubmitted: widget.onSave,
-              onEditingComplete: () => widget.onSave(_ctrl.text),
             ),
           ),
         ],
@@ -456,4 +479,3 @@ class _ProfileFieldState extends State<_ProfileField> {
     );
   }
 }
-

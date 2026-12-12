@@ -14,18 +14,22 @@ import 'providers/device_admin_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Keep system status bar (top) and nav buttons (bottom) always visible
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light, // white icons on dark bg
+    statusBarIconBrightness: Brightness.light,
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.light,
     systemNavigationBarDividerColor: Colors.transparent,
   ));
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
-  // Pre-initialize providers that need async setup
+  final appState = AppStateProvider();
+  await appState.init();
+
+  final settingsProvider = SettingsProvider();
+  await settingsProvider.init();
+
   final userProfile = UserProfileProvider();
   await userProfile.load();
 
@@ -39,7 +43,6 @@ void main() async {
   await reminderProvider.init();
 
   final systemPermissions = SystemPermissionsProvider();
-  // Best-effort warm-up; UI also refreshes on resume.
   try {
     await systemPermissions.refresh();
   } catch (_) {}
@@ -47,10 +50,10 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AppStateProvider()),
+        ChangeNotifierProvider.value(value: appState),
         ChangeNotifierProvider(create: (_) => FocusProvider()),
         ChangeNotifierProvider.value(value: scheduleProvider),
-        ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider.value(value: settingsProvider),
         ChangeNotifierProvider.value(value: userProfile),
         ChangeNotifierProvider.value(value: alarmProvider),
         ChangeNotifierProvider.value(value: reminderProvider),

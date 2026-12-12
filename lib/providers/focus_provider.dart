@@ -17,6 +17,9 @@ class FocusProvider extends ChangeNotifier {
   Timer? _timer;
   String _currentTask = '';
   String _timeSlot = '';
+  bool _isDesktopSynced = false;
+  String _deviceMode = 'both';
+  int? _syncedDesktopScheduleId;
 
   int _completedSessions = 0;
   int _blockedAttempts = 0;
@@ -30,6 +33,8 @@ class FocusProvider extends ChangeNotifier {
   Duration get breakRemaining => _breakRemaining;
   String get currentTask => _currentTask;
   String get timeSlot => _timeSlot;
+  bool get isDesktopSynced => _isDesktopSynced;
+  String get deviceMode => _deviceMode;
   int get completedSessions => _completedSessions;
   int get blockedAttempts => _blockedAttempts;
   List<String> get blockedApps => _blockedApps;
@@ -45,14 +50,13 @@ class FocusProvider extends ChangeNotifier {
     final total = _breakDuration.inSeconds;
     final rem = _breakRemaining.inSeconds;
     if (total == 0) return 1.0;
-    return 1.0 - (rem / total);
+    return (1.0 - (rem / total)).clamp(0.0, 1.0);
   }
 
   String get remainingFormatted {
     final h = _remaining.inHours;
     final m = _remaining.inMinutes.remainder(60);
     final s = _remaining.inSeconds.remainder(60);
-    // Always show consistent width: MM:SS or H:MM:SS
     if (h > 0) {
       return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
     }
@@ -67,23 +71,24 @@ class FocusProvider extends ChangeNotifier {
 
   String get levelName {
     switch (_level) {
-      case EnforcementLevel.soft: return 'SOFT';
-      case EnforcementLevel.normal: return 'NORMAL';
-      case EnforcementLevel.strict: return 'STRICT';
-      case EnforcementLevel.hardcore: return 'HARDCORE';
+      case EnforcementLevel.soft:
+        return 'SOFT';
+      case EnforcementLevel.normal:
+        return 'NORMAL';
+      case EnforcementLevel.strict:
+        return 'STRICT';
+      case EnforcementLevel.hardcore:
+        return 'HARDCORE';
     }
   }
 
   static const MethodChannel _blockerChannel = MethodChannel('com.sdes.focus/blocker');
-  static const MethodChannel _bootChannel    = MethodChannel('com.sdes.focus/boot');
+  static const MethodChannel _bootChannel = MethodChannel('com.sdes.focus/boot');
 
   void startFocus() {
     startFocusWith();
   }
 
-  /// Starts focus, merging per-session apps with globally blocked-during-focus
-  /// apps so "I blocked Instagram in App Restrictions" actually takes effect
-  /// even when the schedule block's own list is empty.
   void startFocusWith({List<String>? extraApps}) {
     final merged = <String>{..._blockedApps};
     if (extraApps != null) {
@@ -98,7 +103,7 @@ class FocusProvider extends ChangeNotifier {
     }
     _state = FocusState.running;
     _timer?.cancel();
-    _blockerChannel.invokeMethod('startBlocking', {'apps': _blockedApps});
+    _invokeBlocker('startBlocking', {'apps': _blockedApps});
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_remaining.inSeconds > 0) {
         _remaining -= const Duration(seconds: 1);
@@ -110,6 +115,58 @@ class FocusProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Mirrors an active Desktop focus session automatically on Android.
+  void syncFromDesktopSession({
+    required bool isActive,
+    int? scheduleId,
+    String? taskName,
+    int? endTimeMs,
+    String deviceMode = 'both',
+    List<String> blockPackages = const [],
+  }) {
+    if (isActive) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final remainingSecs = endTimeMs != null
+          ? ((endTimeMs - nowMs) ~/ 1000).clamp(60, 12 * 3600)
+          : 45 * 60;
+
+      final sameDesktopSession =
+          _isDesktopSynced && _state == FocusState.running && _syncedDesktopScheduleId == scheduleId;
+
+      _isDesktopSynced = true;
+      _deviceMode = deviceMode;
+      _syncedDesktopScheduleId = scheduleId;
+      _currentTask = (taskName != null && taskName.trim().isNotEmpty)
+          ? taskName.trim()
+          : 'Desktop Focus Session';
+      _timeSlot = deviceMode == 'laptop_strict'
+          ? 'Laptop Focus • Phone Locked'
+          : 'Synced with SDES Desktop';
+
+      if (!sameDesktopSession) {
+        _totalDuration = Duration(seconds: remainingSecs);
+        _remaining = Duration(seconds: remainingSecs);
+        startFocusWith(extraApps: blockPackages);
+      } else {
+        // Gently resync drift > 15s
+        if ((_remaining.inSeconds - remainingSecs).abs() > 15) {
+          _remaining = Duration(seconds: remainingSecs);
+        }
+        notifyListeners();
+      }
+    } else if (_isDesktopSynced) {
+      // Desktop ended the synced focus session -> release Android lock cleanly
+      _isDesktopSynced = false;
+      _syncedDesktopScheduleId = null;
+      _deviceMode = 'both';
+      if (_state == FocusState.running) {
+        resetFocus();
+      } else {
+        notifyListeners();
+      }
+    }
+  }
+
   void pauseFocus() {
     _state = FocusState.paused;
     _timer?.cancel();
@@ -118,14 +175,17 @@ class FocusProvider extends ChangeNotifier {
 
   void endFocus() {
     _state = FocusState.ended;
+    _isDesktopSynced = false;
+    _syncedDesktopScheduleId = null;
     _timer?.cancel();
-    _blockerChannel.invokeMethod('stopBlocking');
-    _bootChannel.invokeMethod('stopFocusService'); // dismiss persistent notification
+    _invokeBlocker('stopBlocking');
+    _invokeBoot('stopFocusService');
     _completedSessions++;
     notifyListeners();
   }
 
-  void startBreak() {
+  void startBreak({Duration? duration}) {
+    if (duration != null) _breakDuration = duration;
     _state = FocusState.break_;
     _breakRemaining = _breakDuration;
     _timer?.cancel();
@@ -142,12 +202,20 @@ class FocusProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void extendBreak(Duration extra) {
+    _breakDuration += extra;
+    _breakRemaining += extra;
+    notifyListeners();
+  }
+
   void resetFocus() {
     _state = FocusState.idle;
+    _isDesktopSynced = false;
+    _syncedDesktopScheduleId = null;
     _remaining = _totalDuration;
     _timer?.cancel();
-    _blockerChannel.invokeMethod('stopBlocking');
-    _bootChannel.invokeMethod('stopFocusService'); // dismiss persistent notification
+    _invokeBlocker('stopBlocking');
+    _invokeBoot('stopFocusService');
     notifyListeners();
   }
 
@@ -156,9 +224,10 @@ class FocusProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setTask(String task, String slot, Duration duration) {
+  void setTask(String task, String slot, Duration duration, {String deviceMode = 'both'}) {
     _currentTask = task;
     _timeSlot = slot;
+    _deviceMode = deviceMode;
     _totalDuration = duration;
     _remaining = duration;
     _state = FocusState.idle;
@@ -174,6 +243,18 @@ class FocusProvider extends ChangeNotifier {
   void recordBlockedAttempt() {
     _blockedAttempts++;
     notifyListeners();
+  }
+
+  void _invokeBlocker(String method, [Map<String, dynamic>? args]) {
+    try {
+      _blockerChannel.invokeMethod(method, args);
+    } catch (_) {}
+  }
+
+  void _invokeBoot(String method) {
+    try {
+      _bootChannel.invokeMethod(method);
+    } catch (_) {}
   }
 
   @override

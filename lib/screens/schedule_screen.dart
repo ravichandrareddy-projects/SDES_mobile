@@ -5,18 +5,23 @@ import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/schedule_provider.dart';
 import 'schedule_detail_screen.dart';
+import 'ai_schedule_bridge_sheet.dart';
 
 class ScheduleScreen extends StatelessWidget {
   const ScheduleScreen({super.key});
 
   Color _blockColor(String color) {
     switch (color) {
-      case 'violet': return SDESColors.violet;
-      case 'cyan': return SDESColors.cyan;
-      case 'emerald': return SDESColors.emerald;
-      case 'amber': return SDESColors.amber;
-      case 'rose': return SDESColors.rose;
-      default: return SDESColors.violet;
+      case 'cyan':
+        return SDESColors.cyanLight;
+      case 'emerald':
+        return SDESColors.emerald;
+      case 'amber':
+        return SDESColors.amber;
+      case 'rose':
+        return SDESColors.rose;
+      default:
+        return SDESColors.violetLight;
     }
   }
 
@@ -28,8 +33,10 @@ class ScheduleScreen extends StatelessWidget {
       final end = fmt.parse(b.endTime);
       final startDt = DateTime(now.year, now.month, now.day, start.hour, start.minute);
       final endDt = DateTime(now.year, now.month, now.day, end.hour, end.minute);
-      return now.isAfter(startDt) && now.isBefore(endDt);
-    } catch (_) { return false; }
+      return !now.isBefore(startDt) && now.isBefore(endDt);
+    } catch (_) {
+      return false;
+    }
   }
 
   int _totalFocusMinutes(List<ScheduleBlock> blocks) {
@@ -57,23 +64,31 @@ class ScheduleScreen extends StatelessWidget {
         final totalM = totalMin % 60;
         final focusLabel = totalH > 0
             ? (totalM > 0 ? '${totalH}h ${totalM}m focus today' : '${totalH}h focus today')
-            : (totalM > 0 ? '${totalM}m focus today' : 'No focus blocks today');
+            : (totalM > 0 ? '${totalM}m focus today' : 'No focus blocks scheduled');
 
         return CosmicBackground(
           child: SafeArea(
+            bottom: false,
             child: Column(
               children: [
-                const SDESStatusBar(),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                   child: Row(
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Schedule', style: TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 26, fontWeight: FontWeight.w800, color: SDESColors.textPrimary)),
-                          Text(focusLabel, style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: SDESColors.textMuted)),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Schedule', style: SDESFonts.display(size: 26, weight: FontWeight.w800)),
+                            Text(focusLabel, style: SDESFonts.body(size: 12, color: SDESColors.textMuted)),
+                          ],
+                        ),
+                      ),
+                      SDESButton(
+                        label: 'AI Plan',
+                        icon: Icons.auto_awesome_rounded,
+                        isSmall: true,
+                        onTap: () => AiScheduleBridgeSheet.open(context),
                       ),
                     ],
                   ),
@@ -81,19 +96,38 @@ class ScheduleScreen extends StatelessWidget {
                 Expanded(
                   child: blocks.isEmpty
                       ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.calendar_today_rounded, size: 56, color: SDESColors.textMuted.withOpacity(0.4)),
-                              const SizedBox(height: 16),
-                              const Text('No schedules yet', style: TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 18, color: SDESColors.textMuted)),
-                              const SizedBox(height: 8),
-                              const Text('Tap the + button to create your first schedule', style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: SDESColors.textMuted), textAlign: TextAlign.center),
-                            ],
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 28),
+                            child: GlassCard(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.calendar_today_rounded,
+                                      size: 46, color: SDESColors.cyanLight.withOpacity(0.65)),
+                                  const SizedBox(height: 14),
+                                  Text('No schedule blocks yet',
+                                      style: SDESFonts.display(size: 18, weight: FontWeight.w700)),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Generate a strict focus schedule with ChatGPT, Gemini, Grok, Claude, or Kimi — or add a block manually.',
+                                    style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  SDESButton(
+                                    label: 'GENERATE WITH AI (FREE)',
+                                    icon: Icons.auto_awesome_rounded,
+                                    isSmall: true,
+                                    onTap: () => AiScheduleBridgeSheet.open(context),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         )
                       : ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
                           itemCount: blocks.length,
                           separatorBuilder: (_, __) => const SizedBox(height: 10),
                           itemBuilder: (ctx, i) {
@@ -104,7 +138,10 @@ class ScheduleScreen extends StatelessWidget {
                               block: b,
                               color: color,
                               isActive: active,
-                              onTap: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => ScheduleDetailScreen(block: b))),
+                              onTap: () => Navigator.push(
+                                ctx,
+                                MaterialPageRoute(builder: (_) => ScheduleDetailScreen(block: b)),
+                              ),
                             );
                           },
                         ),
@@ -124,106 +161,115 @@ class _ScheduleCard extends StatelessWidget {
   final bool isActive;
   final VoidCallback onTap;
 
-  const _ScheduleCard({required this.block, required this.color, required this.isActive, required this.onTap});
+  const _ScheduleCard({
+    required this.block,
+    required this.color,
+    required this.isActive,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final startParts = block.startTime.split(' ');
+    final endParts = block.endTime.split(' ');
+
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+      borderRadius: 20,
+      borderColor: isActive ? color.withOpacity(0.65) : SDESColors.glassRim,
+      glowColor: isActive ? color : null,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: isActive ? color.withOpacity(0.1) : SDESColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isActive ? color.withOpacity(0.6) : SDESColors.borderSlate,
-            width: isActive ? 1.5 : 1,
-          ),
-          boxShadow: isActive ? [
-            BoxShadow(color: color.withOpacity(0.15), blurRadius: 12, spreadRadius: 1),
-          ] : null,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // Start time
-            SizedBox(
-              width: 64,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    block.startTime.split(' ')[0],
-                    style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 16, fontWeight: FontWeight.w800, color: isActive ? color : SDESColors.textPrimary),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 58,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  startParts.first,
+                  style: SDESFonts.mono(
+                    size: 15,
+                    weight: FontWeight.w800,
+                    color: isActive ? color : SDESColors.textPrimary,
                   ),
-                  Text(
-                    block.startTime.contains(' ') ? block.startTime.split(' ')[1] : '',
-                    style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 10, color: isActive ? color.withOpacity(0.7) : SDESColors.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            // Left accent bar
-            Container(width: 3, height: 40, margin: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4))),
-            // Name + Category
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(block.title, style: const TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 14, fontWeight: FontWeight.w700, color: SDESColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Text(block.category, style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: SDESColors.textMuted)),
-                      if (isActive) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(6)),
-                          child: Text('ACTIVE', style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 8, fontWeight: FontWeight.w700, color: color)),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            // End time
-            SizedBox(
-              width: 64,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    block.endTime.split(' ')[0],
-                    style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 14, fontWeight: FontWeight.w600, color: SDESColors.textSecondary),
-                  ),
-                  Text(
-                    block.endTime.contains(' ') ? block.endTime.split(' ')[1] : '',
-                    style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 10, color: SDESColors.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            // Completion tick
-            Container(
-              width: 28, height: 28,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: block.isCompleted ? SDESColors.emerald.withOpacity(0.15) : Colors.transparent,
-                border: Border.all(
-                  color: block.isCompleted ? SDESColors.emerald : SDESColors.borderSlate,
-                  width: 2,
                 ),
-              ),
-              child: block.isCompleted
-                  ? const Icon(Icons.check_rounded, size: 16, color: SDESColors.emerald)
-                  : null,
+                Text(
+                  startParts.length > 1 ? startParts[1] : '',
+                  style: SDESFonts.mono(size: 10, color: SDESColors.textMuted),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          Container(
+            width: 3.5,
+            height: 44,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [BoxShadow(color: color.withOpacity(0.55), blurRadius: 8)],
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  block.title,
+                  style: SDESFonts.display(size: 15, weight: FontWeight.w700),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    Text(block.category, style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
+                    if (isActive) SDESBadge(text: 'ACTIVE', color: color, fontSize: 7.5, pulsing: true),
+                    if (block.source == 'desktop')
+                      const SDESBadge(text: 'DESKTOP', color: SDESColors.cyanLight, fontSize: 7.5),
+                    if (block.source == 'ai')
+                      const SDESBadge(text: 'AI', color: SDESColors.violetLight, fontSize: 7.5),
+                    if (block.isLaptopStrict)
+                      const SDESBadge(text: 'PHONE LOCKED', color: SDESColors.crimson, fontSize: 7.5),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                endParts.first,
+                style: SDESFonts.mono(size: 13, weight: FontWeight.w700, color: SDESColors.textSecondary),
+              ),
+              Text(
+                endParts.length > 1 ? endParts[1] : '',
+                style: SDESFonts.mono(size: 9.5, color: SDESColors.textMuted),
+              ),
+            ],
+          ),
+          const SizedBox(width: 10),
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: block.isCompleted ? SDESColors.emerald.withOpacity(0.20) : Colors.transparent,
+              border: Border.all(
+                color: block.isCompleted ? SDESColors.emerald : Colors.white.withOpacity(0.18),
+                width: 1.8,
+              ),
+            ),
+            child: block.isCompleted
+                ? const Icon(Icons.check_rounded, size: 15, color: SDESColors.emerald)
+                : null,
+          ),
+        ],
       ),
     );
   }

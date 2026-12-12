@@ -24,57 +24,44 @@ class _FocusScreenState extends State<FocusScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SDESColors.surface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: SDESColors.borderViolet)),
         title: Column(
-          children: const [
-            Text('🎉', style: TextStyle(fontSize: 48)),
-            SizedBox(height: 10),
+          children: [
+            const Icon(Icons.emoji_events_rounded, size: 48, color: SDESColors.amber),
+            const SizedBox(height: 10),
             Text(
-              'CONGRATULATIONS!',
+              'SESSION COMPLETE!',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'SpaceGrotesk',
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: SDESColors.cyan,
-              ),
+              style: SDESFonts.display(size: 20, weight: FontWeight.w800, color: SDESColors.cyanLight),
             ),
           ],
         ),
-        content: const Text(
-          'Focus session completed successfully! Great job staying disciplined.',
+        content: Text(
+          'Focus session completed with discipline. Keep the streak alive!',
           textAlign: TextAlign.center,
-          style: TextStyle(color: SDESColors.textPrimary, fontSize: 14),
+          style: SDESFonts.body(size: 13, color: SDESColors.textSecondary),
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SDESColors.violet,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: () {
+          SDESButton(
+            label: 'GREAT WORK!',
+            isSmall: true,
+            onTap: () {
+              context.read<AppStateProvider>().completedSession();
               Navigator.pop(ctx);
               focus.resetFocus();
-              setState(() {
-                _congratsShown = false;
-              });
+              setState(() => _congratsShown = false);
             },
-            child: const Text('GREAT WORK!',
-                style: TextStyle(
-                    fontFamily: 'JetBrainsMono',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white)),
           ),
         ],
       ),
     );
+  }
+
+  String _friendlyAppName(String pkg) {
+    final parts = pkg.split('.');
+    if (parts.isEmpty) return pkg;
+    final last = parts.last == 'android' && parts.length > 1 ? parts[parts.length - 2] : parts.last;
+    return last.isEmpty ? pkg : '${last[0].toUpperCase()}${last.substring(1)}';
   }
 
   @override
@@ -83,272 +70,173 @@ class _FocusScreenState extends State<FocusScreen> {
       builder: (context, focus, app, settings, _) {
         if (focus.state == FocusState.ended && !_congratsShown) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            _showCongratsDialog(context, focus);
+            if (mounted) _showCongratsDialog(context, focus);
           });
         }
         if (focus.state == FocusState.running) {
           _congratsShown = false;
         }
+        final canPop = Navigator.of(context).canPop();
+
         return Scaffold(
           backgroundColor: SDESColors.bg,
           body: CosmicBackground(
-            primaryGlowColor: SDESColors.violet,
-            secondaryGlowColor: SDESColors.cyan,
+            primaryGlowColor: focus.state == FocusState.running ? SDESColors.cyan : SDESColors.violet,
+            secondaryGlowColor: SDESColors.violet,
             child: SafeArea(
+              bottom: false,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SDESStatusBar(),
-
-                  // ── Header ──────────────────────────────────────────
+                  // Header
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 8),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
                     child: Row(
                       children: [
-                        GestureDetector(
-                          onTap: () => Navigator.of(context).maybePop(),
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: SDESColors.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border:
-                                  Border.all(color: SDESColors.borderSlate),
-                            ),
-                            child: const Icon(
-                                Icons.arrow_back_ios_new_rounded,
-                                size: 16,
-                                color: SDESColors.textSecondary),
-                          ),
-                        ),
-                        const Expanded(
+                        if (canPop)
+                          GlassIconButton(
+                            icon: Icons.arrow_back_ios_new_rounded,
+                            onTap: () => Navigator.of(context).maybePop(),
+                          )
+                        else
+                          const SizedBox(width: 40),
+                        Expanded(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                'Focus Mode',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'SpaceGrotesk',
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  color: SDESColors.textPrimary,
-                                ),
-                              ),
-                              SizedBox(height: 2),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _PulsingDot(),
-                                  SizedBox(width: 5),
-                                  Text(
-                                    'Strict Enforcement',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrainsMono',
-                                      fontSize: 9,
-                                      color: SDESColors.emerald,
-                                      letterSpacing: 0.8,
-                                    ),
-                                  ),
-                                ],
+                              Text('Focus Mode',
+                                  style: SDESFonts.display(size: 19, weight: FontWeight.w800)),
+                              const SizedBox(height: 3),
+                              SDESBadge(
+                                text: focus.isDesktopSynced
+                                    ? 'SYNCED WITH DESKTOP'
+                                    : '${focus.levelName} ENFORCEMENT',
+                                color: focus.isDesktopSynced ? SDESColors.cyanLight : SDESColors.emerald,
+                                fontSize: 8.5,
+                                pulsing: focus.state == FocusState.running,
                               ),
                             ],
                           ),
                         ),
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: SDESColors.violet.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(10),
-                            border:
-                                Border.all(color: SDESColors.borderViolet),
-                          ),
-                          child: const Icon(Icons.lock_rounded,
-                              size: 18, color: SDESColors.violet),
+                        GlassIconButton(
+                          icon: focus.state == FocusState.running
+                              ? Icons.lock_rounded
+                              : Icons.lock_open_rounded,
+                          iconColor: focus.state == FocusState.running
+                              ? SDESColors.emerald
+                              : SDESColors.violetLight,
+                          tintColor: focus.state == FocusState.running
+                              ? SDESColors.emerald
+                              : SDESColors.violet,
                         ),
                       ],
                     ),
                   ),
 
-                  // ── Scrollable body ──────────────────────────────────
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                      // Column stretches to the FULL width of the scroll area
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 120),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // ── Timer Ring (centered explicitly) ─────────
                           Center(
                             child: CircularProgressRing(
                               progress: focus.progressPercent,
-                              size: 240,
+                              size: 244,
                               strokeWidth: 12,
                               centerText: focus.remainingFormatted,
-                              subText: 'remaining',
-                              labelText: focus.currentTask.toUpperCase(),
-                              startColor: SDESColors.cyan,
+                              subText: focus.state == FocusState.running ? 'locked in' : 'ready',
+                              labelText: (focus.currentTask.isEmpty
+                                      ? 'DEEP FOCUS'
+                                      : focus.currentTask)
+                                  .toUpperCase(),
+                              startColor: SDESColors.cyanLight,
                               endColor: SDESColors.violet,
                             ),
                           ),
                           const SizedBox(height: 16),
 
-                          // ── Time slot badge (centered) ────────────────
-                          Center(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: SDESColors.cyan.withOpacity(0.08),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                    color: SDESColors.borderCyan),
-                              ),
-                              child: Text(
-                                focus.timeSlot,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontFamily: 'JetBrainsMono',
-                                  fontSize: 11,
-                                  color: SDESColors.cyan,
-                                ),
+                          if (focus.timeSlot.isNotEmpty) ...[
+                            Center(
+                              child: SDESBadge(
+                                text: focus.timeSlot,
+                                color: focus.deviceMode == 'laptop_strict'
+                                    ? SDESColors.crimson
+                                    : SDESColors.cyanLight,
+                                fontSize: 10,
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
+                            const SizedBox(height: 18),
+                          ],
 
-                          // ── Enforcement badge (centered) ──────────────
-                          Center(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: SDESColors.surface,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                    color: SDESColors.borderViolet),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.shield_rounded,
-                                      size: 14,
-                                      color: SDESColors.violet),
-                                  const SizedBox(width: 6),
-                                  const Text('Focus Mode',
-                                      style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 12,
-                                          color: SDESColors.textPrimary)),
-                                  const SizedBox(width: 8),
-                                  SDESBadge(
-                                      text: focus.levelName,
-                                      color: SDESColors.violet,
-                                      fontSize: 9),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-
-                          // ── Control buttons (full width, no overflow) ─
+                          // Curved Glass Controls
                           Row(
                             children: [
                               Expanded(
-                                child: _ControlButton(
-                                  label: focus.state == FocusState.running
-                                      ? 'PAUSE'
-                                      : 'START FOCUS',
-                                  color: focus.state == FocusState.running
-                                      ? SDESColors.amber
-                                      : SDESColors.violet,
+                                child: SDESButton(
+                                  label: focus.state == FocusState.running ? 'PAUSE' : 'START FOCUS',
                                   icon: focus.state == FocusState.running
                                       ? Icons.pause_rounded
                                       : Icons.play_arrow_rounded,
+                                  gradient: focus.state == FocusState.running
+                                      ? const [SDESColors.amber, SDESColors.rose]
+                                      : const [SDESColors.violet, SDESColors.cyan],
                                   onTap: () {
                                     if (focus.state == FocusState.running) {
                                       focus.pauseFocus();
                                     } else {
-                                      // Merge globally blocked-during-focus apps:
-                                      // blocking Instagram in App Restrictions
-                                      // must apply even if this session's own
-                                      // list is empty.
-                                      final global = settings.blockedApps
-                                          .where((a) =>
-                                              a.isBlocked ||
-                                              a.blockDuringFocus)
-                                          .map((a) => a.packageName)
-                                          .toList();
-                                      focus.startFocusWith(
-                                          extraApps: global);
+                                      focus.startFocusWith(extraApps: settings.activeBlockedPackages);
                                     }
                                   },
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              _SmallControlButton(
+                              const SizedBox(width: 10),
+                              GlassIconButton(
                                 icon: Icons.free_breakfast_rounded,
-                                color: SDESColors.amber,
+                                size: 52,
+                                iconSize: 22,
+                                iconColor: SDESColors.amber,
+                                tintColor: SDESColors.amber,
                                 onTap: () => Navigator.push(
                                   context,
-                                  MaterialPageRoute(
-                                      builder: (_) =>
-                                          const BreakScreen()),
+                                  MaterialPageRoute(builder: (_) => const BreakScreen()),
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              _SmallControlButton(
+                              GlassIconButton(
                                 icon: Icons.stop_rounded,
-                                color: SDESColors.crimson,
+                                size: 52,
+                                iconSize: 22,
+                                iconColor: SDESColors.crimson,
+                                tintColor: SDESColors.crimson,
                                 onTap: () => focus.endFocus(),
                               ),
                             ],
                           ),
                           const SizedBox(height: 20),
 
-                          // ── Blocked apps (full width) ─────────────────
+                          // Blocked Apps Glass Card
                           GlassCard(
+                            padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
                                   children: [
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: const BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: SDESColors.crimson,
-                                      ),
-                                    ),
+                                    const Icon(Icons.shield_rounded, size: 16, color: SDESColors.crimson),
                                     const SizedBox(width: 8),
-                                    const Text(
-                                      'Blocked Apps',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: SDESColors.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
                                     Text(
-                                      '(${focus.blockedApps.length})',
-                                      style: const TextStyle(
-                                        fontFamily: 'JetBrainsMono',
-                                        fontSize: 11,
-                                        color: SDESColors.textMuted,
-                                      ),
+                                      'Blocked Apps (${focus.blockedApps.isEmpty ? settings.activeBlockedPackages.length : focus.blockedApps.length})',
+                                      style: SDESFonts.body(size: 13, weight: FontWeight.w700),
                                     ),
                                     const Spacer(),
                                     SDESBadge(
-                                      text: 'SHIELD ON',
-                                      color: SDESColors.crimson,
+                                      text: focus.state == FocusState.running ? 'SHIELD ON' : 'ARMED',
+                                      color: focus.state == FocusState.running
+                                          ? SDESColors.crimson
+                                          : SDESColors.amber,
                                       fontSize: 8,
+                                      pulsing: focus.state == FocusState.running,
                                     ),
                                   ],
                                 ),
@@ -356,35 +244,63 @@ class _FocusScreenState extends State<FocusScreen> {
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 8,
-                                  children: focus.blockedApps
-                                      .take(6)
-                                      .map((a) =>
-                                          _BlockedAppChip(name: a))
+                                  children: (focus.blockedApps.isEmpty
+                                          ? settings.activeBlockedPackages
+                                          : focus.blockedApps)
+                                      .take(8)
+                                      .map((pkg) => GlassChip(
+                                            label: _friendlyAppName(pkg),
+                                            icon: Icons.lock_rounded,
+                                            selected: true,
+                                            accent: SDESColors.crimson,
+                                          ))
                                       .toList(),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
 
-                          // ── Session stats (full width) ────────────────
+                          // Stats Row
                           Row(
                             children: [
                               Expanded(
-                                child: _StatCard(
-                                  label: 'Sessions Today',
-                                  value: '${focus.completedSessions}',
-                                  icon: Icons.check_circle_outline_rounded,
-                                  color: SDESColors.emerald,
+                                child: GlassCard(
+                                  padding: const EdgeInsets.all(15),
+                                  borderColor: SDESColors.emerald.withOpacity(0.32),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(Icons.check_circle_outline_rounded,
+                                          size: 18, color: SDESColors.emerald),
+                                      const SizedBox(height: 8),
+                                      Text('${focus.completedSessions}',
+                                          style: SDESFonts.display(
+                                              size: 26, color: SDESColors.emerald)),
+                                      Text('Sessions Today',
+                                          style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
+                                    ],
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: _StatCard(
-                                  label: 'Blocked Attempts',
-                                  value: '${focus.blockedAttempts}',
-                                  icon: Icons.block_rounded,
-                                  color: SDESColors.crimson,
+                                child: GlassCard(
+                                  padding: const EdgeInsets.all(15),
+                                  borderColor: SDESColors.crimson.withOpacity(0.32),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(Icons.block_rounded,
+                                          size: 18, color: SDESColors.crimson),
+                                      const SizedBox(height: 8),
+                                      Text('${focus.blockedAttempts}',
+                                          style: SDESFonts.display(
+                                              size: 26, color: SDESColors.crimson)),
+                                      Text('Blocked Attempts',
+                                          style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -399,202 +315,6 @@ class _FocusScreenState extends State<FocusScreen> {
           ),
         );
       },
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Private widgets
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _PulsingDot extends StatefulWidget {
-  const _PulsingDot();
-  @override
-  State<_PulsingDot> createState() => _PulsingDotState();
-}
-
-class _PulsingDotState extends State<_PulsingDot>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _c;
-  @override
-  void initState() {
-    super.initState();
-    _c = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 800))
-      ..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) => Opacity(
-          opacity: 0.4 + _c.value * 0.6,
-          child: Container(
-            width: 6,
-            height: 6,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: SDESColors.emerald,
-            ),
-          ),
-        ),
-      );
-}
-
-class _ControlButton extends StatelessWidget {
-  final String label;
-  final Color color;
-  final IconData icon;
-  final VoidCallback onTap;
-  const _ControlButton({
-    required this.label,
-    required this.color,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          gradient:
-              LinearGradient(colors: [color, color.withOpacity(0.7)]),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-                color: color.withOpacity(0.4),
-                blurRadius: 14,
-                offset: const Offset(0, 4))
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 20, color: Colors.white),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallControlButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  const _SmallControlButton({
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.15),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withOpacity(0.4)),
-        ),
-        child: Icon(icon, size: 22, color: color),
-      ),
-    );
-  }
-}
-
-class _BlockedAppChip extends StatelessWidget {
-  final String name;
-  const _BlockedAppChip({required this.name});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: SDESColors.crimson.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border:
-            Border.all(color: SDESColors.crimson.withOpacity(0.2)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.lock_rounded,
-              size: 10, color: SDESColors.crimson),
-          const SizedBox(width: 4),
-          Text(name,
-              style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11,
-                  color: SDESColors.textSecondary)),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(height: 8),
-          Text(value,
-              style: TextStyle(
-                fontFamily: 'SpaceGrotesk',
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
-                color: color,
-              )),
-          Text(label,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 10,
-                color: SDESColors.textMuted,
-              )),
-        ],
-      ),
     );
   }
 }
