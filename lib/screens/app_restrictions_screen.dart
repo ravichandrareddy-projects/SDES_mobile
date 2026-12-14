@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/settings_provider.dart';
+import '../providers/system_permissions_provider.dart';
 import 'app_picker_screen.dart';
+import 'permissions_setup_screen.dart';
 
 class AppRestrictionsScreen extends StatefulWidget {
   const AppRestrictionsScreen({super.key});
@@ -62,60 +64,139 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<SettingsProvider>(
-      builder: (context, settings, _) {
+    return Consumer2<SettingsProvider, SystemPermissionsProvider>(
+      builder: (context, settings, perms, _) {
         final filtered = settings.blockedApps
             .where((a) =>
                 _query.isEmpty ||
                 a.name.toLowerCase().contains(_query.toLowerCase()) ||
                 a.packageName.toLowerCase().contains(_query.toLowerCase()))
             .toList();
-        final blockedCount = settings.blockedApps.where((a) => a.isBlocked).length;
+        final blockedCount = settings.activeBlockedPackages.length;
+        final alwaysCount = settings.alwaysBlockedPackages.length;
 
-        return CosmicBackground(
-          primaryGlowColor: SDESColors.crimson,
-          secondaryGlowColor: SDESColors.violet,
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text('App Shield', style: SDESFonts.display(size: 25, weight: FontWeight.w800)),
-                          const Spacer(),
-                          GlassIconButton(
-                            icon: settings.scanningApps
-                                ? Icons.hourglass_top_rounded
-                                : Icons.refresh_rounded,
-                            size: 36,
-                            iconSize: 16,
-                            onTap: settings.scanningApps
-                                ? null
-                                : () => settings.scanInstalledAppsInBackground(force: true),
-                          ),
-                          const SizedBox(width: 8),
-                          SDESBadge(text: '$blockedCount BLOCKED', color: SDESColors.crimson, fontSize: 9),
+        final canPop = Navigator.of(context).canPop();
+        return Scaffold(
+          backgroundColor: SDESColors.bg,
+          body: CosmicBackground(
+            primaryGlowColor: SDESColors.crimson,
+            secondaryGlowColor: SDESColors.violet,
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            if (canPop) ...[
+                              GlassIconButton(
+                                icon: Icons.arrow_back_ios_new_rounded,
+                                size: 38,
+                                iconSize: 16,
+                                onTap: () => Navigator.of(context).maybePop(),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              child: Text(
+                                'App Shield',
+                                overflow: TextOverflow.ellipsis,
+                                style: SDESFonts.display(size: 24, weight: FontWeight.w800),
+                              ),
+                            ),
+                            GlassIconButton(
+                              icon: settings.scanningApps
+                                  ? Icons.hourglass_top_rounded
+                                  : Icons.refresh_rounded,
+                              size: 36,
+                              iconSize: 16,
+                              onTap: settings.scanningApps
+                                  ? null
+                                  : () => settings.scanInstalledAppsInBackground(force: true),
+                            ),
+                            const SizedBox(width: 8),
+                            SDESBadge(text: '$blockedCount BLOCKED', color: SDESColors.crimson, fontSize: 9),
                         ],
                       ),
                       const SizedBox(height: 10),
                       GlassCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-                        borderRadius: 15,
-                        borderColor: SDESColors.violet.withOpacity(0.35),
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                        borderRadius: 16,
+                        borderColor: perms.blockingReady
+                            ? SDESColors.emerald.withOpacity(0.4)
+                            : SDESColors.crimson.withOpacity(0.45),
+                        onTap: perms.blockingReady
+                            ? null
+                            : () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
+                                ),
                         child: Row(
                           children: [
-                            const Icon(Icons.shield_rounded, size: 15, color: SDESColors.violetLight),
-                            const SizedBox(width: 8),
+                            Icon(
+                              perms.blockingReady
+                                  ? Icons.verified_user_rounded
+                                  : Icons.gpp_maybe_rounded,
+                              size: 18,
+                              color: perms.blockingReady ? SDESColors.emerald : SDESColors.crimson,
+                            ),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Blocked apps are intercepted automatically during Focus & Laptop-Strict sessions',
-                                style: SDESFonts.body(size: 11, color: SDESColors.textSecondary),
+                                perms.blockingReady
+                                    ? 'Shield Ready • FOCUS blocks during timer ($blockedCount) • ALWAYS blocks 24/7 ($alwaysCount)'
+                                    : 'Setup 2 permissions (Usage Access + Display Over Apps) so blocked apps lock instantly!',
+                                style: SDESFonts.body(
+                                  size: 11.5,
+                                  weight: FontWeight.w600,
+                                  color: perms.blockingReady
+                                      ? SDESColors.textSecondary
+                                      : SDESColors.crimson,
+                                ),
                               ),
+                            ),
+                            if (!perms.blockingReady)
+                              const Icon(Icons.chevron_right_rounded,
+                                  size: 18, color: SDESColors.crimson),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                        borderRadius: 16,
+                        borderColor: settings.blockAllDuringFocus
+                            ? SDESColors.violet.withOpacity(0.4)
+                            : SDESColors.cardBorder,
+                        child: Row(
+                          children: [
+                            const Icon(Icons.lock_rounded, size: 17, color: SDESColors.violet),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Block All Apps During Focus',
+                                    style: SDESFonts.body(size: 12.5, weight: FontWeight.w800),
+                                  ),
+                                  Text(
+                                    settings.blockAllDuringFocus
+                                        ? 'Strict Whitelist ON — toggle FOCUS off below to allow an app'
+                                        : 'Custom mode — only apps toggled ON below are blocked',
+                                    style: SDESFonts.body(size: 10.5, color: SDESColors.textMuted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            SDESToggle(
+                              value: settings.blockAllDuringFocus,
+                              onChanged: (v) => settings.setBlockAllDuringFocus(v),
+                              activeColor: SDESColors.violet,
                             ),
                           ],
                         ),
@@ -142,15 +223,15 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
                         child: Text('APP', style: SDESFonts.mono(size: 9, color: SDESColors.textMuted)),
                       ),
                       SizedBox(
-                        width: 54,
-                        child: Text('BLOCK',
+                        width: 56,
+                        child: Text('FOCUS',
                             style: SDESFonts.mono(size: 9, color: SDESColors.textMuted),
                             textAlign: TextAlign.center),
                       ),
                       SizedBox(
-                        width: 54,
-                        child: Text('FOCUS',
-                            style: SDESFonts.mono(size: 9, color: SDESColors.textMuted),
+                        width: 56,
+                        child: Text('ALWAYS',
+                            style: SDESFonts.mono(size: 9, color: SDESColors.crimson),
                             textAlign: TextAlign.center),
                       ),
                     ],
@@ -214,15 +295,31 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
                                 ],
                               ),
                             ),
-                            SDESToggle(
-                              value: app.isBlocked,
-                              onChanged: (_) => settings.toggleAppBlock(app.name),
-                              activeColor: SDESColors.crimson,
+                            SizedBox(
+                              width: 52,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: SDESToggle(
+                                  value: settings.blockAllDuringFocus
+                                      ? !settings.isStrictAllowed(app.packageName)
+                                      : (app.blockDuringFocus || app.isBlocked),
+                                  onChanged: (_) => settings.blockAllDuringFocus
+                                      ? settings.toggleStrictAllow(app.packageName)
+                                      : settings.toggleFocusBlock(app.name),
+                                  activeColor: SDESColors.violet,
+                                ),
+                              ),
                             ),
-                            SDESToggle(
-                              value: app.blockDuringFocus,
-                              onChanged: (_) => settings.toggleFocusBlock(app.name),
-                              activeColor: SDESColors.violetLight,
+                            SizedBox(
+                              width: 52,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: SDESToggle(
+                                  value: app.blockAlways,
+                                  onChanged: (_) => settings.toggleAlwaysBlock(app.packageName),
+                                  activeColor: SDESColors.crimson,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -233,6 +330,7 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
               ],
             ),
           ),
+        ),
         );
       },
     );

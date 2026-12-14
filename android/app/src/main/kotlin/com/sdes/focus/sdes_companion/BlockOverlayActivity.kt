@@ -45,64 +45,47 @@ class BlockOverlayActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
+                GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
-                    Color.parseColor("#080E22"),
-                    Color.parseColor("#050814"),
-                    Color.parseColor("#03050D")
+                    Color.parseColor("#FAF8FF"),
+                    Color.parseColor("#F1ECFF"),
+                    Color.parseColor("#E4F6EE")
                 )
             )
             setPadding(dp(24), dp(40), dp(24), dp(40))
         }
 
-        // Curved translucent glass card
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(26), dp(34), dp(26), dp(30))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.parseColor("#CC162240"),
-                    Color.parseColor("#D90B1226")
-                )
-            ).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
                 cornerRadius = dp(28).toFloat()
-                setStroke(dp(1), Color.parseColor("#66EF4444"))
+                setStroke(dp(1), Color.parseColor("#E6E3F0"))
             }
+            elevation = dp(10).toFloat()
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
 
-        // Shield badge circle
-        val shieldCircle = TextView(this).apply {
-            text = "🛡"
-            textSize = 44f
-            gravity = Gravity.CENTER
-            val sz = dp(92)
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#29EF4444"))
-                setStroke(dp(2), Color.parseColor("#88EF4444"))
-            }
-        }
-        card.addView(shieldCircle)
-        card.addView(spacer(22))
-
-        card.addView(TextView(this).apply {
+        val shieldBadge = TextView(this).apply {
             text = "SDES SHIELD ACTIVE"
-            setTextColor(Color.parseColor("#F87171"))
-            textSize = 19f
+            setTextColor(Color.parseColor("#DC2626"))
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             letterSpacing = 0.12f
-        })
-        card.addView(spacer(12))
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FEE2E2"))
+                cornerRadius = dp(999).toFloat()
+            }
+        }
+        card.addView(shieldBadge)
+        card.addView(spacer(20))
 
         val appLabel = try {
             packageManager.getApplicationLabel(
@@ -113,39 +96,32 @@ class BlockOverlayActivity : Activity() {
         }
 
         card.addView(TextView(this).apply {
-            text = "\"$appLabel\" is locked during your active focus session."
-            setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 15f
-            gravity = Gravity.CENTER
-        })
-        card.addView(spacer(8))
-
-        card.addView(TextView(this).apply {
-            text = "Stay disciplined — return to your mission."
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 13f
-            gravity = Gravity.CENTER
-        })
-        card.addView(spacer(28))
-
-        // Curved luminous pill CTA button
-        val backBtn = TextView(this).apply {
-            text = "BACK TO SDES"
-            setTextColor(Color.WHITE)
-            textSize = 14f
+            text = "$appLabel is Locked"
+            setTextColor(Color.parseColor("#1A1536"))
+            textSize = 23f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            letterSpacing = 0.08f
+        })
+        card.addView(spacer(10))
+
+        card.addView(TextView(this).apply {
+            text = "Strict Discipline Enforcement System is protecting your focus session."
+            setTextColor(Color.parseColor("#433E5C"))
+            textSize = 14f
+            gravity = Gravity.CENTER
+        })
+        card.addView(spacer(26))
+
+        val backBtn = TextView(this).apply {
+            text = "Return to SDES"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
             setPadding(dp(28), dp(15), dp(28), dp(15))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.parseColor("#8B5CF6"),
-                    Color.parseColor("#06B6D4")
-                )
-            ).apply {
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.parseColor("#55FFFFFF"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1A1536"))
+                cornerRadius = dp(999).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -154,12 +130,13 @@ class BlockOverlayActivity : Activity() {
             setOnClickListener { openSDES() }
         }
         card.addView(backBtn)
-        card.addView(spacer(16))
+        card.addView(spacer(14))
 
         card.addView(TextView(this).apply {
             text = "Go to Home Screen"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 13f
+            setTextColor(Color.parseColor("#716C8A"))
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setOnClickListener { goHome() }

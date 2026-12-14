@@ -5,8 +5,15 @@ import '../widgets/shared_widgets.dart';
 import '../providers/focus_provider.dart';
 import '../providers/app_state.dart';
 import '../providers/settings_provider.dart';
+import '../providers/schedule_provider.dart';
+import '../providers/system_permissions_provider.dart';
+import 'app_restrictions_screen.dart';
 import 'break_screen.dart';
+import 'permissions_setup_screen.dart';
+import 'schedule_detail_screen.dart';
 
+/// Complete, clean Daylight Focus Timer screen with duration presets, task input,
+/// live Android shield health check, enforcement selector, and blocked-app summary.
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
 
@@ -14,8 +21,37 @@ class FocusScreen extends StatefulWidget {
   State<FocusScreen> createState() => _FocusScreenState();
 }
 
-class _FocusScreenState extends State<FocusScreen> {
+class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   bool _congratsShown = false;
+  late final TextEditingController _taskCtrl;
+  static const List<int> _presetMinutes = [15, 25, 45, 60, 90, 120];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final initialTask = context.read<FocusProvider>().currentTask;
+    _taskCtrl = TextEditingController(text: initialTask);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<SystemPermissionsProvider>().refresh();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _taskCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<SystemPermissionsProvider>().refresh();
+    }
+  }
 
   void _showCongratsDialog(BuildContext context, FocusProvider focus) {
     if (_congratsShown) return;
@@ -31,19 +67,19 @@ class _FocusScreenState extends State<FocusScreen> {
             Text(
               'SESSION COMPLETE!',
               textAlign: TextAlign.center,
-              style: SDESFonts.display(size: 20, weight: FontWeight.w800, color: SDESColors.cyanLight),
+              style: SDESFonts.display(size: 20, weight: FontWeight.w800, color: SDESColors.violet),
             ),
           ],
         ),
         content: Text(
-          'Focus session completed with discipline. Keep the streak alive!',
+          'Focus session completed with strict discipline. Keep the streak alive!',
           textAlign: TextAlign.center,
-          style: SDESFonts.body(size: 13, color: SDESColors.textSecondary),
+          style: SDESFonts.body(size: 13.5, color: SDESColors.textSecondary),
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
           SDESButton(
-            label: 'GREAT WORK!',
+            label: 'Great Work',
             isSmall: true,
             onTap: () {
               context.read<AppStateProvider>().completedSession();
@@ -57,7 +93,104 @@ class _FocusScreenState extends State<FocusScreen> {
     );
   }
 
-  String _friendlyAppName(String pkg) {
+  Future<void> _handleStartTap(
+    BuildContext context,
+    FocusProvider focus,
+    ScheduleProvider schedule,
+    SettingsProvider settings,
+    SystemPermissionsProvider perms,
+  ) async {
+    final targetBlock = schedule.activeOrNextFocusBlock();
+    if (focus.state != FocusState.paused && targetBlock == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No schedule yet — create a schedule first to start focus.'),
+        ),
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const ScheduleDetailScreen()),
+      );
+      return;
+    }
+
+    await perms.refresh();
+    if (!context.mounted) return;
+
+    if (!perms.blockingReady) {
+      final startAnyway = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.shield_outlined, color: SDESColors.crimson),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Enable App Blocking First',
+                  style: SDESFonts.display(size: 17, weight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Turn on Usage Access and Display Over Other Apps so SDES can detect and lock blocked apps immediately (no restricted settings needed).',
+            style: SDESFonts.body(size: 13, color: SDESColors.textSecondary, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                'Timer Only',
+                style: SDESFonts.body(size: 13, weight: FontWeight.w600, color: SDESColors.textMuted),
+              ),
+            ),
+            SDESButton(
+              label: 'Enable Shield',
+              isSmall: true,
+              onTap: () {
+                Navigator.pop(ctx, false);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
+                );
+              },
+            ),
+          ],
+        ),
+      );
+      if (startAnyway != true || !context.mounted) return;
+    }
+
+    final pkgs = settings.activeBlockedPackages;
+    if (focus.state != FocusState.paused && targetBlock != null) {
+      final dur = schedule.durationForBlock(targetBlock);
+      focus.setTask(
+        targetBlock.title,
+        '${targetBlock.startTime} — ${targetBlock.endTime}',
+        dur,
+        deviceMode: targetBlock.deviceMode,
+      );
+      focus.setBlockedApps(targetBlock.blockedApps);
+      schedule.defaultAllowed = settings.allowedDuringFocusPackages;
+      focus.startFocusWith(
+        extraApps: pkgs,
+        blockAll: settings.blockAllDuringFocus || targetBlock.isLaptopStrict,
+        allowedApps: schedule.allowedFor(targetBlock),
+      );
+    } else {
+      focus.startFocusWith(
+        extraApps: pkgs,
+        blockAll: settings.blockAllDuringFocus,
+        allowedApps: settings.allowedDuringFocusPackages,
+      );
+    }
+  }
+
+  String _friendlyAppName(String pkg, SettingsProvider settings) {
+    for (final a in settings.blockedApps) {
+      if (a.packageName == pkg && a.name.trim().isNotEmpty) return a.name;
+    }
     final parts = pkg.split('.');
     if (parts.isEmpty) return pkg;
     final last = parts.last == 'android' && parts.length > 1 ? parts[parts.length - 2] : parts.last;
@@ -66,8 +199,10 @@ class _FocusScreenState extends State<FocusScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer3<FocusProvider, AppStateProvider, SettingsProvider>(
-      builder: (context, focus, app, settings, _) {
+    return Consumer5<FocusProvider, AppStateProvider, SettingsProvider, SystemPermissionsProvider,
+        ScheduleProvider>(
+      builder: (context, focus, app, settings, perms, schedule, _) {
+        final nextBlock = schedule.activeOrNextFocusBlock();
         if (focus.state == FocusState.ended && !_congratsShown) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _showCongratsDialog(context, focus);
@@ -77,12 +212,18 @@ class _FocusScreenState extends State<FocusScreen> {
           _congratsShown = false;
         }
         final canPop = Navigator.of(context).canPop();
+        final isRunning = focus.state == FocusState.running;
+        final isPaused = focus.state == FocusState.paused;
+        final blockedList = focus.blockedApps.isEmpty
+            ? settings.activeBlockedPackages
+            : focus.blockedApps;
+        final selectedMins = focus.totalDuration.inMinutes;
 
         return Scaffold(
           backgroundColor: SDESColors.bg,
           body: CosmicBackground(
-            primaryGlowColor: focus.state == FocusState.running ? SDESColors.cyan : SDESColors.violet,
-            secondaryGlowColor: SDESColors.violet,
+            primaryGlowColor: isRunning ? SDESColors.emerald : SDESColors.violet,
+            secondaryGlowColor: SDESColors.cyan,
             child: SafeArea(
               bottom: false,
               child: Column(
@@ -93,41 +234,42 @@ class _FocusScreenState extends State<FocusScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
                     child: Row(
                       children: [
-                        if (canPop)
+                        if (canPop) ...[
                           GlassIconButton(
                             icon: Icons.arrow_back_ios_new_rounded,
                             onTap: () => Navigator.of(context).maybePop(),
-                          )
-                        else
-                          const SizedBox(width: 40),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
                         Expanded(
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Focus Mode',
-                                  style: SDESFonts.display(size: 19, weight: FontWeight.w800)),
-                              const SizedBox(height: 3),
-                              SDESBadge(
-                                text: focus.isDesktopSynced
-                                    ? 'SYNCED WITH DESKTOP'
-                                    : '${focus.levelName} ENFORCEMENT',
-                                color: focus.isDesktopSynced ? SDESColors.cyanLight : SDESColors.emerald,
-                                fontSize: 8.5,
-                                pulsing: focus.state == FocusState.running,
+                              Text(
+                                'Focus Timer',
+                                style: SDESFonts.display(size: 24, weight: FontWeight.w900),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                focus.isDesktopSynced
+                                    ? 'Synced with SDES Desktop'
+                                    : (settings.isMobileOnly
+                                        ? 'Mobile-Only Focus Mode'
+                                        : '${focus.levelName} Enforcement'),
+                                style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
                               ),
                             ],
                           ),
                         ),
-                        GlassIconButton(
-                          icon: focus.state == FocusState.running
-                              ? Icons.lock_rounded
-                              : Icons.lock_open_rounded,
-                          iconColor: focus.state == FocusState.running
+                        SDESBadge(
+                          text: isRunning
+                              ? 'SHIELD ON'
+                              : (perms.blockingReady ? 'READY' : 'SETUP SHIELD'),
+                          color: isRunning
                               ? SDESColors.emerald
-                              : SDESColors.violetLight,
-                          tintColor: focus.state == FocusState.running
-                              ? SDESColors.emerald
-                              : SDESColors.violet,
+                              : (perms.blockingReady ? SDESColors.violet : SDESColors.crimson),
+                          pulsing: isRunning,
+                          fontSize: 9,
                         ),
                       ],
                     ),
@@ -135,87 +277,248 @@ class _FocusScreenState extends State<FocusScreen> {
 
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 120),
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 120),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Center(
-                            child: CircularProgressRing(
-                              progress: focus.progressPercent,
-                              size: 244,
-                              strokeWidth: 12,
-                              centerText: focus.remainingFormatted,
-                              subText: focus.state == FocusState.running ? 'locked in' : 'ready',
-                              labelText: (focus.currentTask.isEmpty
-                                      ? 'DEEP FOCUS'
-                                      : focus.currentTask)
-                                  .toUpperCase(),
-                              startColor: SDESColors.cyanLight,
-                              endColor: SDESColors.violet,
+                          // Live Android Blocking Permission Alert
+                          if (!perms.blockingReady) ...[
+                            GlassCard(
+                              padding: const EdgeInsets.all(14),
+                              borderRadius: 18,
+                              borderColor: SDESColors.crimson.withOpacity(0.45),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: SDESColors.crimson.withOpacity(0.12),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Icon(Icons.gpp_maybe_rounded,
+                                        color: SDESColors.crimson, size: 22),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          !perms.usage
+                                              ? 'Usage Access needed to detect apps'
+                                              : 'Display Over Apps needed for shield',
+                                          style: SDESFonts.body(
+                                            size: 13,
+                                            weight: FontWeight.w800,
+                                            color: SDESColors.crimson,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Tap here to grant permission so SDES immediately blocks distracting apps.',
+                                          style: SDESFonts.body(
+                                              size: 11.5, color: SDESColors.textSecondary),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(Icons.chevron_right_rounded, color: SDESColors.crimson),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
+                          // Main Timer Card
+                          GlassCard(
+                            padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+                            borderRadius: 28,
+                            child: Column(
+                              children: [
+                                CircularProgressRing(
+                                  progress: focus.progressPercent,
+                                  size: 228,
+                                  strokeWidth: 12,
+                                  centerText: focus.remainingFormatted,
+                                  subText: isRunning
+                                      ? 'locked in'
+                                      : (isPaused
+                                          ? 'paused'
+                                          : (nextBlock == null ? 'no schedule yet' : 'scheduled ready')),
+                                  labelText: (isRunning || isPaused
+                                          ? (focus.currentTask.isEmpty ? 'DEEP FOCUS' : focus.currentTask)
+                                          : (nextBlock != null ? nextBlock.title : 'NO SCHEDULE'))
+                                      .toUpperCase(),
+                                  startColor: isRunning ? SDESColors.emeraldBright : SDESColors.violet,
+                                  endColor: SDESColors.cyan,
+                                ),
+                                const SizedBox(height: 18),
+
+                                if (focus.timeSlot.isNotEmpty) ...[
+                                  SDESBadge(
+                                    text: focus.timeSlot,
+                                    color: focus.deviceMode == 'laptop_strict'
+                                        ? SDESColors.crimson
+                                        : SDESColors.cyan,
+                                    fontSize: 10,
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+
+                                // Primary Controls
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SDESButton(
+                                        label: isRunning
+                                            ? 'Pause'
+                                            : (isPaused
+                                                ? 'Resume Focus'
+                                                : (nextBlock == null ? 'Create Schedule' : 'Start Focus')),
+                                        icon: isRunning
+                                            ? Icons.pause_rounded
+                                            : (nextBlock == null && !isPaused
+                                                ? Icons.add_circle_outline_rounded
+                                                : Icons.play_arrow_rounded),
+                                        gradient: isRunning
+                                            ? const [SDESColors.amber, SDESColors.rose]
+                                            : null,
+                                        onTap: () {
+                                          if (isRunning) {
+                                            focus.pauseFocus();
+                                          } else {
+                                            _handleStartTap(context, focus, schedule, settings, perms);
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                    if (isRunning || isPaused) ...[
+                                      const SizedBox(width: 10),
+                                      GlassIconButton(
+                                        icon: Icons.free_breakfast_rounded,
+                                        size: 54,
+                                        iconSize: 22,
+                                        iconColor: SDESColors.amber,
+                                        tintColor: SDESColors.amber,
+                                        onTap: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(builder: (_) => const BreakScreen()),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      GlassIconButton(
+                                        icon: Icons.stop_rounded,
+                                        size: 54,
+                                        iconSize: 22,
+                                        iconColor: SDESColors.crimson,
+                                        tintColor: SDESColors.crimson,
+                                        onTap: () => focus.endFocus(),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 16),
 
-                          if (focus.timeSlot.isNotEmpty) ...[
-                            Center(
-                              child: SDESBadge(
-                                text: focus.timeSlot,
-                                color: focus.deviceMode == 'laptop_strict'
-                                    ? SDESColors.crimson
-                                    : SDESColors.cyanLight,
-                                fontSize: 10,
+                          // Session Setup Card (Editable when idle/paused)
+                          if (!isRunning) ...[
+                            GlassCard(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'SESSION SETUP',
+                                    style: SDESFonts.mono(
+                                        size: 10,
+                                        weight: FontWeight.w700,
+                                        color: SDESColors.textMuted,
+                                        letterSpacing: 1.2),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  TextField(
+                                    controller: _taskCtrl,
+                                    onChanged: (v) => focus.setQuickSession(task: v),
+                                    style: SDESFonts.body(size: 14, weight: FontWeight.w600),
+                                    decoration: const InputDecoration(
+                                      hintText: 'What are you focusing on? (e.g. Python DSA)',
+                                      prefixIcon: Icon(Icons.edit_note_rounded, size: 20),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    'DURATION',
+                                    style: SDESFonts.mono(
+                                        size: 10,
+                                        weight: FontWeight.w700,
+                                        color: SDESColors.textMuted,
+                                        letterSpacing: 1.2),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: _presetMinutes.map((mins) {
+                                      return GlassChip(
+                                        label: '${mins}m',
+                                        selected: selectedMins == mins,
+                                        onTap: () => focus.setQuickSession(
+                                          duration: Duration(minutes: mins),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    'ENFORCEMENT LEVEL',
+                                    style: SDESFonts.mono(
+                                        size: 10,
+                                        weight: FontWeight.w700,
+                                        color: SDESColors.textMuted,
+                                        letterSpacing: 1.2),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: GlassChip(
+                                          label: 'Normal',
+                                          selected: focus.level == EnforcementLevel.normal,
+                                          onTap: () => focus.setEnforcementLevel(EnforcementLevel.normal),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: GlassChip(
+                                          label: 'Strict',
+                                          selected: focus.level == EnforcementLevel.strict,
+                                          onTap: () => focus.setEnforcementLevel(EnforcementLevel.strict),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: GlassChip(
+                                          label: 'Hardcore',
+                                          selected: focus.level == EnforcementLevel.hardcore,
+                                          onTap: () => focus.setEnforcementLevel(EnforcementLevel.hardcore),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 16),
                           ],
 
-                          // Curved Glass Controls
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SDESButton(
-                                  label: focus.state == FocusState.running ? 'PAUSE' : 'START FOCUS',
-                                  icon: focus.state == FocusState.running
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                  gradient: focus.state == FocusState.running
-                                      ? const [SDESColors.amber, SDESColors.rose]
-                                      : const [SDESColors.violet, SDESColors.cyan],
-                                  onTap: () {
-                                    if (focus.state == FocusState.running) {
-                                      focus.pauseFocus();
-                                    } else {
-                                      focus.startFocusWith(extraApps: settings.activeBlockedPackages);
-                                    }
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              GlassIconButton(
-                                icon: Icons.free_breakfast_rounded,
-                                size: 52,
-                                iconSize: 22,
-                                iconColor: SDESColors.amber,
-                                tintColor: SDESColors.amber,
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (_) => const BreakScreen()),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GlassIconButton(
-                                icon: Icons.stop_rounded,
-                                size: 52,
-                                iconSize: 22,
-                                iconColor: SDESColors.crimson,
-                                tintColor: SDESColors.crimson,
-                                onTap: () => focus.endFocus(),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 20),
-
-                          // Blocked Apps Glass Card
+                          // Shielded Apps Card
                           GlassCard(
                             padding: const EdgeInsets.all(16),
                             child: Column(
@@ -223,87 +526,52 @@ class _FocusScreenState extends State<FocusScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(Icons.shield_rounded, size: 16, color: SDESColors.crimson),
+                                    const Icon(Icons.shield_rounded, size: 18, color: SDESColors.crimson),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      'Blocked Apps (${focus.blockedApps.isEmpty ? settings.activeBlockedPackages.length : focus.blockedApps.length})',
-                                      style: SDESFonts.body(size: 13, weight: FontWeight.w700),
+                                    Expanded(
+                                      child: Text(
+                                        'Blocked During Focus (${blockedList.length})',
+                                        style: SDESFonts.body(size: 14, weight: FontWeight.w800),
+                                      ),
                                     ),
-                                    const Spacer(),
-                                    SDESBadge(
-                                      text: focus.state == FocusState.running ? 'SHIELD ON' : 'ARMED',
-                                      color: focus.state == FocusState.running
-                                          ? SDESColors.crimson
-                                          : SDESColors.amber,
-                                      fontSize: 8,
-                                      pulsing: focus.state == FocusState.running,
+                                    TextButton(
+                                      onPressed: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                            builder: (_) => const AppRestrictionsScreen()),
+                                      ),
+                                      child: Text(
+                                        'Edit Apps',
+                                        style: SDESFonts.body(
+                                          size: 12.5,
+                                          weight: FontWeight.w700,
+                                          color: SDESColors.violet,
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: (focus.blockedApps.isEmpty
-                                          ? settings.activeBlockedPackages
-                                          : focus.blockedApps)
-                                      .take(8)
-                                      .map((pkg) => GlassChip(
-                                            label: _friendlyAppName(pkg),
-                                            icon: Icons.lock_rounded,
-                                            selected: true,
-                                            accent: SDESColors.crimson,
-                                          ))
-                                      .toList(),
-                                ),
+                                const SizedBox(height: 8),
+                                if (blockedList.isEmpty)
+                                  Text(
+                                    'No apps selected yet. Tap "Edit Apps" to choose which apps SDES blocks.',
+                                    style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
+                                  )
+                                else
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: blockedList
+                                        .take(10)
+                                        .map((pkg) => SDESBadge(
+                                              text: _friendlyAppName(pkg, settings),
+                                              color: SDESColors.crimson,
+                                              fontSize: 10,
+                                            ))
+                                        .toList(),
+                                  ),
                               ],
                             ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Stats Row
-                          Row(
-                            children: [
-                              Expanded(
-                                child: GlassCard(
-                                  padding: const EdgeInsets.all(15),
-                                  borderColor: SDESColors.emerald.withOpacity(0.32),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Icon(Icons.check_circle_outline_rounded,
-                                          size: 18, color: SDESColors.emerald),
-                                      const SizedBox(height: 8),
-                                      Text('${focus.completedSessions}',
-                                          style: SDESFonts.display(
-                                              size: 26, color: SDESColors.emerald)),
-                                      Text('Sessions Today',
-                                          style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: GlassCard(
-                                  padding: const EdgeInsets.all(15),
-                                  borderColor: SDESColors.crimson.withOpacity(0.32),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Icon(Icons.block_rounded,
-                                          size: 18, color: SDESColors.crimson),
-                                      const SizedBox(height: 8),
-                                      Text('${focus.blockedAttempts}',
-                                          style: SDESFonts.display(
-                                              size: 26, color: SDESColors.crimson)),
-                                      Text('Blocked Attempts',
-                                          style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
                           ),
                         ],
                       ),

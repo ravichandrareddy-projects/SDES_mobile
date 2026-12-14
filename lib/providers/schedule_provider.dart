@@ -20,6 +20,7 @@ class ScheduleBlock {
   List<String> tasks;
   List<String> blockedApps; // apps blocked during this session
   List<String> allowedApps; // desktop whitelisted apps
+  List<String> mobileAllowedApps; // phone package whitelist for this block
   List<String> allowedWebsites; // whitelisted domains/URLs
   List<String> allowedFiles; // whitelisted file hints
   bool isCompleted;
@@ -37,6 +38,7 @@ class ScheduleBlock {
     this.tasks = const [],
     this.blockedApps = const [],
     this.allowedApps = const [],
+    this.mobileAllowedApps = const [],
     this.allowedWebsites = const [],
     this.allowedFiles = const [],
     this.isCompleted = false,
@@ -57,6 +59,7 @@ class ScheduleBlock {
         'tasks': tasks,
         'blockedApps': blockedApps,
         'allowedApps': allowedApps,
+        'mobileAllowedApps': mobileAllowedApps,
         'allowedWebsites': allowedWebsites,
         'allowedFiles': allowedFiles,
         'isCompleted': isCompleted,
@@ -75,6 +78,7 @@ class ScheduleBlock {
         tasks: List<String>.from(j['tasks'] ?? []),
         blockedApps: List<String>.from(j['blockedApps'] ?? []),
         allowedApps: List<String>.from(j['allowedApps'] ?? []),
+        mobileAllowedApps: List<String>.from(j['mobileAllowedApps'] ?? []),
         allowedWebsites: List<String>.from(j['allowedWebsites'] ?? []),
         allowedFiles: List<String>.from(j['allowedFiles'] ?? []),
         isCompleted: j['isCompleted'] ?? false,
@@ -90,6 +94,56 @@ class ScheduleProvider extends ChangeNotifier {
   bool _notifsReady = false;
 
   List<ScheduleBlock> get blocks => List.unmodifiable(_blocks);
+
+  /// User's own strict whitelist, used for local blocks with no explicit phone whitelist.
+  List<String> defaultAllowed = const [];
+
+  /// Returns the currently active focus block or the next upcoming focus block.
+  ScheduleBlock? activeOrNextFocusBlock() {
+    final candidates = _blocks.where((b) => !b.isCompleted && b.blockType != 'break').toList();
+    if (candidates.isEmpty) return null;
+    final now = DateTime.now();
+    final fmt = DateFormat('h:mm a');
+    for (final b in candidates) {
+      try {
+        final s = fmt.parse(b.startTime);
+        final e = fmt.parse(b.endTime);
+        final startDt = DateTime(now.year, now.month, now.day, s.hour, s.minute);
+        var endDt = DateTime(now.year, now.month, now.day, e.hour, e.minute);
+        if (!endDt.isAfter(startDt)) endDt = endDt.add(const Duration(days: 1));
+        if (!now.isBefore(startDt) && now.isBefore(endDt)) return b;
+      } catch (_) {}
+    }
+    return candidates.first;
+  }
+
+  /// Duration for starting [b]: remaining minutes if currently inside its window, else full length.
+  Duration durationForBlock(ScheduleBlock b) {
+    try {
+      final fmt = DateFormat('h:mm a');
+      final now = DateTime.now();
+      final s = fmt.parse(b.startTime);
+      final e = fmt.parse(b.endTime);
+      final startDt = DateTime(now.year, now.month, now.day, s.hour, s.minute);
+      var endDt = DateTime(now.year, now.month, now.day, e.hour, e.minute);
+      if (!endDt.isAfter(startDt)) endDt = endDt.add(const Duration(days: 1));
+      if (!now.isBefore(startDt) && now.isBefore(endDt)) {
+        final rem = endDt.difference(now);
+        return rem.inSeconds > 30 ? rem : const Duration(minutes: 1);
+      }
+      final full = endDt.difference(startDt);
+      return full.inMinutes >= 1 ? full : const Duration(minutes: 25);
+    } catch (_) {
+      return const Duration(minutes: 25);
+    }
+  }
+
+  /// Phone packages allowed while this block runs (empty => everything non-system is locked).
+  List<String> allowedFor(ScheduleBlock b) {
+    if (b.isLaptopStrict) return const [];
+    if (b.mobileAllowedApps.isNotEmpty) return b.mobileAllowedApps;
+    return defaultAllowed;
+  }
 
   Future<void> init() async {
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -233,6 +287,7 @@ class ScheduleProvider extends ChangeNotifier {
         deviceMode: db.deviceMode,
         blockedApps: isBreak ? const [] : defaultBlockedPackages,
         allowedApps: db.allowedApps,
+        mobileAllowedApps: db.mobileAllowedApps,
         allowedWebsites: db.allowedWebsites,
         isCompleted: db.isCompleted,
       );
@@ -242,8 +297,8 @@ class ScheduleProvider extends ChangeNotifier {
     final merged = [...localOnly, ...incoming];
     merged.sort((a, b) => _parseMinutes(a.startTime).compareTo(_parseMinutes(b.startTime)));
 
-    final oldSig = _blocks.map((b) => '${b.id}|${b.title}|${b.startTime}|${b.endTime}|${b.isCompleted}|${b.deviceMode}').join(';');
-    final newSig = merged.map((b) => '${b.id}|${b.title}|${b.startTime}|${b.endTime}|${b.isCompleted}|${b.deviceMode}').join(';');
+    final oldSig = _blocks.map((b) => '${b.id}|${b.title}|${b.startTime}|${b.endTime}|${b.isCompleted}|${b.deviceMode}|${b.mobileAllowedApps.join(',')}').join(';');
+    final newSig = merged.map((b) => '${b.id}|${b.title}|${b.startTime}|${b.endTime}|${b.isCompleted}|${b.deviceMode}|${b.mobileAllowedApps.join(',')}').join(';');
     if (oldSig == newSig) return;
 
     _blocks = merged;
@@ -292,6 +347,8 @@ class ScheduleProvider extends ChangeNotifier {
         'requestId': block.id,
         'title': block.title,
         'apps': block.blockedApps,
+        'blockAll': true,
+        'allowedApps': allowedFor(block),
       });
     } catch (e) {
       debugPrint('Error scheduling alarm: $e');

@@ -61,6 +61,15 @@ void main() {
       expect(prompt, contains('SDES_SCHEDULE_V1'));
       expect(prompt, contains('Python, Core Java'));
       expect(prompt, contains('laptop_strict'));
+
+      final mobileOnlyPrompt = AiScheduleBridge.buildMasterPrompt(
+        llmName: 'ChatGPT',
+        mobileApps: const ['Instagram (com.instagram.android)'],
+        mobileOnly: true,
+      );
+      expect(mobileOnlyPrompt, contains('MOBILE-ONLY'));
+      expect(mobileOnlyPrompt, contains('mobile_allowed'));
+      expect(mobileOnlyPrompt, isNot(contains('laptop_strict')));
     });
 
     test('extracts SDES_SCHEDULE_V1 JSON wrapped in conversational prose', () {

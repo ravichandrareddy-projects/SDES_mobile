@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:installed_apps/installed_apps.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -87,8 +88,28 @@ class SettingsProvider extends ChangeNotifier {
   String _serverIp = '';
   int _serverPort = 4721;
   bool _autoSync = true;
+  static const MethodChannel _blockerChannel = MethodChannel('com.sdes.focus/blocker');
+
+  bool _useDesktopCompanion = false;
+  bool _useBrowserExtension = false;
+  bool _blockAllDuringFocus = true;
   bool _scanningApps = false;
   bool _appsScanned = false;
+  // Strict whitelist for Block-All mode. Starts EMPTY => every non-system app is blocked.
+  final Set<String> _strictWhitelist = <String>{};
+
+  bool isStrictAllowed(String pkg) => _strictWhitelist.contains(pkg);
+
+  void toggleStrictAllow(String pkg) {
+    if (!_strictWhitelist.remove(pkg)) _strictWhitelist.add(pkg);
+    unawaited(_persist());
+    notifyListeners();
+  }
+
+  bool get useDesktopCompanion => _useDesktopCompanion;
+  bool get useBrowserExtension => _useBrowserExtension;
+  bool get isMobileOnly => !_useDesktopCompanion;
+  bool get blockAllDuringFocus => _blockAllDuringFocus;
 
   List<BlockedApp> get blockedApps => _blockedApps;
   List<BlockedApp> get installedApps => _blockedApps;
@@ -125,9 +146,49 @@ class SettingsProvider extends ChangeNotifier {
   bool get autoStartFocus => _autoStartFocus;
 
   List<String> get activeBlockedPackages => _blockedApps
-      .where((a) => a.isBlocked || a.blockDuringFocus)
+      .where((a) => a.isBlocked || a.blockDuringFocus || a.blockAlways)
       .map((a) => a.packageName)
       .toList();
+
+  List<String> get alwaysBlockedPackages => _blockedApps
+      .where((a) => a.blockAlways)
+      .map((a) => a.packageName)
+      .toList();
+
+  List<String> get allowedDuringFocusPackages => _blockAllDuringFocus
+      ? _strictWhitelist.toList()
+      : _blockedApps
+          .where((a) => !a.isBlocked && !a.blockDuringFocus && !a.blockAlways)
+          .map((a) => a.packageName)
+          .toList();
+
+  Future<void> setBlockAllDuringFocus(bool value) async {
+    _blockAllDuringFocus = value;
+    for (final a in _blockedApps) {
+      a.blockDuringFocus = value;
+      a.isBlocked = value || a.blockAlways;
+    }
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> setDeviceScope({
+    required bool useDesktop,
+    required bool useExtension,
+  }) async {
+    _useDesktopCompanion = useDesktop;
+    _useBrowserExtension = useDesktop ? useExtension : false;
+    await _persist();
+    notifyListeners();
+  }
+
+  void _syncAlwaysBlockedToNative() {
+    try {
+      _blockerChannel.invokeMethod('updateAlwaysBlocked', {
+        'apps': alwaysBlockedPackages,
+      });
+    } catch (_) {}
+  }
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -149,6 +210,13 @@ class SettingsProvider extends ChangeNotifier {
     _lockscreenCountdown = prefs.getBool('sdes_lockscreen_cd') ?? _lockscreenCountdown;
     _ambientAnimations = prefs.getBool('sdes_ambient_anim') ?? _ambientAnimations;
     _hapticFeedback = prefs.getBool('sdes_haptic') ?? _hapticFeedback;
+    _useDesktopCompanion = prefs.getBool('sdes_use_desktop_v1') ?? false;
+    _useBrowserExtension = prefs.getBool('sdes_use_extension_v1') ?? false;
+    _blockAllDuringFocus = prefs.getBool('sdes_block_all_focus_v1') ?? true;
+    _strictWhitelist
+      ..clear()
+      ..addAll(prefs.getStringList('sdes_strict_whitelist_v1') ?? const <String>[]);
+    _syncAlwaysBlockedToNative();
     notifyListeners();
   }
 
@@ -168,6 +236,10 @@ class SettingsProvider extends ChangeNotifier {
     await prefs.setBool('sdes_lockscreen_cd', _lockscreenCountdown);
     await prefs.setBool('sdes_ambient_anim', _ambientAnimations);
     await prefs.setBool('sdes_haptic', _hapticFeedback);
+    await prefs.setBool('sdes_use_desktop_v1', _useDesktopCompanion);
+    await prefs.setBool('sdes_use_extension_v1', _useBrowserExtension);
+    await prefs.setBool('sdes_block_all_focus_v1', _blockAllDuringFocus);
+    await prefs.setStringList('sdes_strict_whitelist_v1', _strictWhitelist.toList());
   }
 
   /// Scans all downloaded (non-system) Android apps in the background during
@@ -198,13 +270,13 @@ class SettingsProvider extends ChangeNotifier {
         if (pkg.isEmpty || pkg == 'com.sdes.focus.sdes_companion') continue;
         final label = app.name.trim().isEmpty ? pkg : app.name.trim();
         if (!byPkg.containsKey(pkg)) {
-          final isDistraction = defaultDistracting.contains(pkg);
+          final blockByDefault = _blockAllDuringFocus || defaultDistracting.contains(pkg);
           byPkg[pkg] = BlockedApp(
             name: label,
             packageName: pkg,
             iconType: _inferIconType(pkg),
-            isBlocked: isDistraction,
-            blockDuringFocus: isDistraction,
+            isBlocked: blockByDefault,
+            blockDuringFocus: blockByDefault,
           );
         }
       }
@@ -259,7 +331,24 @@ class SettingsProvider extends ChangeNotifier {
   void toggleFocusBlock(String name) {
     final idx = _blockedApps.indexWhere((a) => a.name == name);
     if (idx >= 0) {
-      _blockedApps[idx].blockDuringFocus = !_blockedApps[idx].blockDuringFocus;
+      final next = !_blockedApps[idx].blockDuringFocus;
+      _blockedApps[idx].blockDuringFocus = next;
+      _blockedApps[idx].isBlocked = next || _blockedApps[idx].blockAlways;
+      unawaited(_persist());
+      notifyListeners();
+    }
+  }
+
+  void toggleAlwaysBlock(String packageName) {
+    final idx = _blockedApps.indexWhere((a) => a.packageName == packageName);
+    if (idx >= 0) {
+      final next = !_blockedApps[idx].blockAlways;
+      _blockedApps[idx].blockAlways = next;
+      if (next) {
+        _blockedApps[idx].isBlocked = true;
+        _blockedApps[idx].blockDuringFocus = true;
+      }
+      _syncAlwaysBlockedToNative();
       unawaited(_persist());
       notifyListeners();
     }

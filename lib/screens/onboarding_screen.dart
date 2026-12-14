@@ -21,7 +21,8 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pager = PageController();
   int _page = 0;
-  bool _previewLaptopStrict = true;
+  bool _useLaptop = false;
+  bool _useExtension = false;
 
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _goalCtrl = TextEditingController();
@@ -32,8 +33,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final profile = context.read<UserProfileProvider>();
+      final settings = context.read<SettingsProvider>();
       if (profile.name != 'Warrior') _nameCtrl.text = profile.name;
       if (profile.goal.isNotEmpty) _goalCtrl.text = profile.goal;
+      setState(() {
+        _useLaptop = settings.useDesktopCompanion;
+        _useExtension = settings.useBrowserExtension;
+      });
     });
   }
 
@@ -45,17 +51,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  Future<void> _saveProfile() async {
+  Future<void> _saveProfileAndScope() async {
     final profile = context.read<UserProfileProvider>();
+    final settings = context.read<SettingsProvider>();
     final n = _nameCtrl.text.trim();
     final g = _goalCtrl.text.trim();
     if (n.isNotEmpty) await profile.setName(n);
     if (g.isNotEmpty) await profile.setGoal(g);
+    await settings.setDeviceScope(
+      useDesktop: _useLaptop,
+      useExtension: _useLaptop && _useExtension,
+    );
   }
 
   Future<void> _finishOnboarding() async {
-    await _saveProfile();
+    await _saveProfileAndScope();
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('sdes_onboarding_v5_done', true);
     await prefs.setBool('sdes_onboarding_v4_done', true);
     await prefs.setBool('sdes_onboarding_v3_done', true);
     await prefs.setBool('sdes_onboarding_v2_done', true);
@@ -70,19 +82,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  void _advance() {
+  void _advance() async {
+    if (_page == 1) {
+      await context.read<SettingsProvider>().setDeviceScope(
+            useDesktop: _useLaptop,
+            useExtension: _useLaptop && _useExtension,
+          );
+    }
     if (_page < 3) {
       _pager.nextPage(
         duration: const Duration(milliseconds: 340),
         curve: Curves.easeOutCubic,
       );
+    } else if (!_useLaptop) {
+      await _finishOnboarding();
     } else {
-      _openCloudAuthSheet();
+      await _openCloudAuthSheet();
     }
   }
 
   Future<void> _openCloudAuthSheet() async {
-    await _saveProfile();
+    await _saveProfileAndScope();
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -202,18 +222,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: SDESButton(
                         label: _page == 0
                             ? 'Get Started'
-                            : (_page == 3 ? 'Continue with Cloud Sync' : 'Continue'),
+                            : (_page == 3
+                                ? (_useLaptop
+                                    ? 'Continue with Cloud Sync'
+                                    : 'Enter SDES (Mobile Mode)')
+                                : 'Continue'),
                         onTap: _advance,
                       ),
                     ),
                     if (_page == 3) ...[
                       const SizedBox(height: 12),
                       GestureDetector(
-                        onTap: _finishOnboarding,
+                        onTap: _useLaptop ? _finishOnboarding : _openCloudAuthSheet,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Text(
-                            'Continue Locally (Pair via Wi-Fi LAN later)',
+                            _useLaptop
+                                ? 'Continue Locally (Pair via Wi-Fi LAN later)'
+                                : 'Sign in with Cloud Backup (Optional)',
                             style: SDESFonts.body(
                               size: 14,
                               weight: FontWeight.w700,
@@ -287,14 +313,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildStep2ShieldPreview() {
-    final strict = _previewLaptopStrict;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 10, 24, 8),
+    final mobileOnly = !_useLaptop;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'One system.\nThree shields.',
+            'Choose your\nSDES devices.',
             style: SDESFonts.display(
               size: 32,
               weight: FontWeight.w900,
@@ -304,16 +330,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Tap below to see how SDES coordinates your Laptop, Browser Extension, and Mobile in sync.',
+            'Pick Mobile Only for zero laptop constraints, or add Laptop & Browser Extension for cross-device lock. You can change this anytime in More.',
             style: SDESFonts.body(size: 13, color: SDESColors.textSecondary, height: 1.4),
           ),
           const SizedBox(height: 14),
 
-          // Interactive mode switcher pill
+          // Quick Preset Toggle
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.85),
+              color: Colors.white.withOpacity(0.9),
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: SDESColors.cardBorder),
             ),
@@ -321,21 +347,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               children: [
                 Expanded(
                   child: GestureDetector(
-                    onTap: () => setState(() => _previewLaptopStrict = true),
+                    onTap: () => setState(() {
+                      _useLaptop = false;
+                      _useExtension = false;
+                    }),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
+                      duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
-                        color: strict ? SDESColors.ink : Colors.transparent,
+                        color: mobileOnly ? SDESColors.ink : Colors.transparent,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Center(
                         child: Text(
-                          'Laptop Strict',
+                          'Mobile Only',
                           style: SDESFonts.body(
                             size: 12.5,
                             weight: FontWeight.w700,
-                            color: strict ? Colors.white : SDESColors.textSecondary,
+                            color: mobileOnly ? Colors.white : SDESColors.textSecondary,
                           ),
                         ),
                       ),
@@ -344,21 +373,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
                 Expanded(
                   child: GestureDetector(
-                    onTap: () => setState(() => _previewLaptopStrict = false),
+                    onTap: () => setState(() {
+                      _useLaptop = true;
+                      _useExtension = true;
+                    }),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
+                      duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
-                        color: !strict ? SDESColors.ink : Colors.transparent,
+                        color: !mobileOnly ? SDESColors.ink : Colors.transparent,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Center(
                         child: Text(
-                          'Mobile Study',
+                          'Mobile + Laptop + Web',
                           style: SDESFonts.body(
                             size: 12.5,
                             weight: FontWeight.w700,
-                            color: !strict ? Colors.white : SDESColors.textSecondary,
+                            color: !mobileOnly ? Colors.white : SDESColors.textSecondary,
                           ),
                         ),
                       ),
@@ -368,99 +400,86 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 16),
 
-          const Spacer(),
+          // 1. Mobile (Always Active)
+          _SelectableDeviceCard(
+            icon: Icons.smartphone_rounded,
+            title: 'Mobile (Android • iOS)',
+            subtitle: 'App Shield, Focus Timer & Free 5-LLM AI Coach on this phone',
+            selected: true,
+            lockedOn: true,
+            accent: SDESColors.emerald,
+            badge: 'INCLUDED',
+            onTap: () {},
+          ),
+          const SizedBox(height: 10),
 
-          // Interactive Two-Device Live Card Stack
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            padding: const EdgeInsets.all(18),
+          // 2. Laptop (Toggleable)
+          _SelectableDeviceCard(
+            icon: Icons.laptop_mac_rounded,
+            title: 'Laptop (Windows • Linux • macOS)',
+            subtitle: 'Sync schedules & lock phone automatically during laptop deep work',
+            selected: _useLaptop,
+            accent: SDESColors.violet,
+            badge: _useLaptop ? 'SELECTED' : 'OPTIONAL',
+            onTap: () => setState(() {
+              _useLaptop = !_useLaptop;
+              if (!_useLaptop) _useExtension = false;
+            }),
+          ),
+          const SizedBox(height: 10),
+
+          // 3. Laptop Browser Extension (Toggleable)
+          _SelectableDeviceCard(
+            icon: Icons.extension_rounded,
+            title: 'Laptop Browser Extension',
+            subtitle: 'Chrome • Edge • Firefox guard for distracting sites, Shorts & Reels',
+            selected: _useExtension,
+            accent: SDESColors.cyan,
+            badge: _useExtension ? 'SELECTED' : 'OPTIONAL',
+            onTap: () => setState(() {
+              _useExtension = !_useExtension;
+              if (_useExtension) _useLaptop = true;
+            }),
+          ),
+          const SizedBox(height: 14),
+
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(26),
+              color: mobileOnly ? const Color(0xFFF0FDF4) : const Color(0xFFF5F3FF),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: strict
-                    ? SDESColors.violet.withOpacity(0.35)
-                    : SDESColors.emerald.withOpacity(0.35),
-                width: 1.4,
+                color: mobileOnly
+                    ? const Color(0xFFBBF7D0)
+                    : SDESColors.violet.withOpacity(0.28),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withOpacity(0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ],
             ),
-            child: Column(
+            child: Row(
               children: [
-                // 1. Laptop Row
-                _DeviceRuleTile(
-                  icon: Icons.laptop_mac_rounded,
-                  deviceLabel: 'Desktop (Windows • Linux • macOS)',
-                  statusText: strict ? 'WHITELIST OPEN' : 'STANDBY',
-                  statusColor: strict ? SDESColors.emerald : SDESColors.textMuted,
-                  detail: strict
-                      ? 'VS Code, Terminal & study apps allowed'
-                      : 'All desktop distractions stay locked',
+                Icon(
+                  mobileOnly ? Icons.check_circle_rounded : Icons.sync_rounded,
+                  size: 17,
+                  color: mobileOnly ? SDESColors.emerald : SDESColors.violet,
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Divider(height: 1),
-                ),
-                // 2. Browser Extension Row
-                _DeviceRuleTile(
-                  icon: Icons.extension_rounded,
-                  deviceLabel: 'Browser Extension (Chrome • Edge • Firefox)',
-                  statusText: strict ? 'STUDY SITES ONLY' : 'WEB GUARD ON',
-                  statusColor: SDESColors.violet,
-                  detail: strict
-                      ? 'Docs & tutorials open • Distracting tabs blocked'
-                      : 'Blocks Reels, Shorts & off-topic feeds live',
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Divider(height: 1),
-                ),
-                // 3. Mobile Row
-                _DeviceRuleTile(
-                  icon: Icons.smartphone_rounded,
-                  deviceLabel: 'Mobile (Android • iOS)',
-                  statusText: strict ? 'FULLY SHIELDED' : 'STUDY TOOLS ONLY',
-                  statusColor: strict ? SDESColors.crimson : SDESColors.cyan,
-                  detail: strict
-                      ? 'Zero phone scrolling while coding on laptop'
-                      : 'Study PDFs & notes open • Social/games locked',
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFBBF7D0)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.trending_up_rounded, size: 16, color: SDESColors.emeraldBright),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Average gain: +2.5 hrs deep focus daily',
-                        style: SDESFonts.body(
-                          size: 12,
-                          weight: FontWeight.w700,
-                          color: SDESColors.emerald,
-                        ),
-                      ),
-                    ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    mobileOnly
+                        ? 'Mobile-Only Mode active: zero laptop pairing gates, full AI planner & native phone app blocking.'
+                        : 'Multi-Device Mode active: pair via Wi-Fi LAN or Same-Gmail Cloud Sync anytime.',
+                    style: SDESFonts.body(
+                      size: 11.5,
+                      weight: FontWeight.w600,
+                      color: mobileOnly ? SDESColors.emerald : SDESColors.violet,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const Spacer(),
         ],
       ),
     );
@@ -468,12 +487,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildStep3SyncAndAiPreview() {
     final scannedCount = context.watch<SettingsProvider>().installedApps.length;
+    final mobileOnly = !_useLaptop;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
       child: Column(
         children: [
           Text(
-            'Plan with AI.\nSync Everywhere.',
+            mobileOnly ? 'Plan with AI.\nFocus Anywhere.' : 'Plan with AI.\nSync Everywhere.',
             textAlign: TextAlign.center,
             style: SDESFonts.display(
               size: 32,
@@ -484,19 +504,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'SDES reads both your laptop and phone apps so your chosen LLM builds an exact whitelist schedule.',
+            mobileOnly
+                ? 'SDES catalogs your phone apps so your chosen LLM builds a custom schedule and shields distractions automatically.'
+                : 'SDES reads both your laptop and phone apps so your chosen LLM builds an exact whitelist schedule.',
             textAlign: TextAlign.center,
             style: SDESFonts.body(size: 14, color: SDESColors.textSecondary, height: 1.45),
           ),
           const Spacer(),
-          // Floating feature pills
           Wrap(
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              _FloatingWhitePill(icon: Icons.wifi_rounded, label: 'Wi-Fi LAN Sync', color: SDESColors.cyan),
-              _FloatingWhitePill(icon: Icons.cloud_done_rounded, label: 'Cloud Account', color: SDESColors.violet),
+              if (mobileOnly)
+                _FloatingWhitePill(icon: Icons.smartphone_rounded, label: 'Mobile Solo', color: SDESColors.cyan)
+              else ...[
+                _FloatingWhitePill(icon: Icons.wifi_rounded, label: 'Wi-Fi LAN Sync', color: SDESColors.cyan),
+                _FloatingWhitePill(icon: Icons.cloud_done_rounded, label: 'Cloud Account', color: SDESColors.violet),
+              ],
               _FloatingWhitePill(icon: Icons.auto_awesome_rounded, label: '5 Free LLMs', color: SDESColors.emerald),
             ],
           ),
@@ -978,60 +1003,106 @@ class _CloudSignInBottomSheetState extends State<_CloudSignInBottomSheet> {
   }
 }
 
-class _DeviceRuleTile extends StatelessWidget {
+class _SelectableDeviceCard extends StatelessWidget {
   final IconData icon;
-  final String deviceLabel;
-  final String statusText;
-  final Color statusColor;
-  final String detail;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final bool lockedOn;
+  final Color accent;
+  final String badge;
+  final VoidCallback onTap;
 
-  const _DeviceRuleTile({
+  const _SelectableDeviceCard({
     required this.icon,
-    required this.deviceLabel,
-    required this.statusText,
-    required this.statusColor,
-    required this.detail,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    this.lockedOn = false,
+    required this.accent,
+    required this.badge,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: statusColor.withOpacity(0.12),
-            borderRadius: BorderRadius.circular(14),
+    return GestureDetector(
+      onTap: lockedOn ? null : onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? accent : SDESColors.cardBorder,
+            width: selected ? 1.8 : 1.1,
           ),
-          child: Icon(icon, color: statusColor, size: 22),
+          boxShadow: [
+            BoxShadow(
+              color: (selected ? accent : const Color(0xFF0F172A))
+                  .withOpacity(selected ? 0.12 : 0.05),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: selected ? accent.withOpacity(0.14) : const Color(0xFFF3F1FA),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                icon,
+                color: selected ? accent : SDESColors.textMuted,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      deviceLabel,
-                      style: SDESFonts.display(size: 14.5, weight: FontWeight.w800, color: SDESColors.ink),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: SDESFonts.display(
+                            size: 14.5,
+                            weight: FontWeight.w800,
+                            color: SDESColors.ink,
+                          ),
+                        ),
+                      ),
+                      SDESBadge(
+                        text: badge,
+                        color: selected ? accent : SDESColors.textMuted,
+                        fontSize: 8.5,
+                      ),
+                    ],
                   ),
-                  SDESBadge(text: statusText, color: statusColor, fontSize: 8.5),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: SDESFonts.body(size: 11.5, color: SDESColors.textSecondary),
+                  ),
                 ],
               ),
-              const SizedBox(height: 3),
-              Text(
-                detail,
-                style: SDESFonts.body(size: 12, color: SDESColors.textSecondary),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+              color: selected ? accent : SDESColors.textMuted,
+              size: 22,
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

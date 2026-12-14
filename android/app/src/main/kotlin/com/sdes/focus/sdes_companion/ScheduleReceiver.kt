@@ -27,10 +27,12 @@ class ScheduleReceiver : BroadcastReceiver() {
         val blockId = intent.getStringExtra("block_id") ?: ""
         val title   = intent.getStringExtra("block_title") ?: "Focus session"
         val apps    = intent.getStringArrayListExtra("block_apps") ?: arrayListOf()
+        val blockAll = intent.getBooleanExtra("block_all", false)
+        val allowed = intent.getStringArrayListExtra("allowed_apps") ?: arrayListOf()
 
         Log.d("ScheduleReceiver", "Alarm fired: '$title' ($blockId) — ${apps.size} apps to block")
 
         // Start headless foreground service — engages blocking without opening Flutter.
-        ScheduleForegroundService.start(context, blockId, title, apps)
+        ScheduleForegroundService.start(context, blockId, title, apps, blockAll = blockAll, allowedApps = allowed)
     }
 }

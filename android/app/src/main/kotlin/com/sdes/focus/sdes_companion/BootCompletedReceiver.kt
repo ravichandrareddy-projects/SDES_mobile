@@ -32,6 +32,24 @@ class BootCompletedReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private const val LIST_PREFIX = "VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu"
+
+        private fun readFlutterStringList(obj: Any?): List<String> {
+            val out = mutableListOf<String>()
+            try {
+                if (obj is Set<*>) {
+                    for (i in obj) if (i is String) out.add(i)
+                } else if (obj is String) {
+                    val s = if (obj.startsWith(LIST_PREFIX)) obj.substring(LIST_PREFIX.length) else obj
+                    if (s.startsWith("[")) {
+                        val arr = org.json.JSONArray(s)
+                        for (i in 0 until arr.length()) out.add(arr.getString(i))
+                    }
+                }
+            } catch (_: Exception) {}
+            return out
+        }
+
         /**
          * Re-arm alarms for all future schedule blocks stored in SharedPreferences.
          * Called from BootCompletedReceiver (boot) and MainActivity (on app open).
@@ -39,6 +57,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         fun rearmAlarms(context: Context) {
             val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
             val rawObj = prefs.all["flutter.schedule_blocks"]
+            val userWhitelist = readFlutterStringList(prefs.all["flutter.sdes_strict_whitelist_v1"])
             val raw = mutableListOf<String>()
             if (rawObj is Set<*>) {
                 for (item in rawObj) {
@@ -46,13 +65,14 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 }
             } else if (rawObj is String) {
                 try {
-                    if (rawObj.startsWith("[")) {
-                        val jsonArr = org.json.JSONArray(rawObj)
+                    val stripped = if (rawObj.startsWith(LIST_PREFIX)) rawObj.substring(LIST_PREFIX.length) else rawObj
+                    if (stripped.startsWith("[")) {
+                        val jsonArr = org.json.JSONArray(stripped)
                         for (i in 0 until jsonArr.length()) {
                             raw.add(jsonArr.getString(i))
                         }
-                    } else if (rawObj.isNotEmpty()) {
-                        raw.add(rawObj)
+                    } else if (stripped.isNotEmpty()) {
+                        raw.add(stripped)
                     }
                 } catch (e: Exception) {
                     Log.w("BootCompletedReceiver", "Error parsing schedule_blocks JSON: ${e.message}")
@@ -88,10 +108,21 @@ class BootCompletedReceiver : BroadcastReceiver() {
                         for (i in 0 until appsArr.length()) apps.add(appsArr.getString(i))
                     }
 
+                    val allowedList = mutableListOf<String>()
+                    if (obj.optString("deviceMode", "both") != "laptop_strict") {
+                        val allowedArr = obj.optJSONArray("mobileAllowedApps")
+                        if (allowedArr != null) {
+                            for (i in 0 until allowedArr.length()) allowedList.add(allowedArr.getString(i))
+                        }
+                        if (allowedList.isEmpty()) allowedList.addAll(userWhitelist)
+                    }
+
                     val alarmIntent = Intent(context, ScheduleReceiver::class.java).apply {
                         putExtra("block_id", blockId)
                         putExtra("block_title", title)
                         putStringArrayListExtra("block_apps", ArrayList(apps))
+                        putExtra("block_all", true)
+                        putStringArrayListExtra("allowed_apps", ArrayList(allowedList))
                     }
                     val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

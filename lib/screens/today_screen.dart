@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -10,215 +9,593 @@ import '../providers/user_profile_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/system_permissions_provider.dart';
-import 'focus_screen.dart';
+import 'app_restrictions_screen.dart';
 import 'schedule_detail_screen.dart';
 import 'connection_center_screen.dart';
-import 'reminders_screen.dart';
 import 'permissions_setup_screen.dart';
 import 'ai_schedule_bridge_sheet.dart';
+import 'break_screen.dart';
 
-class TodayScreen extends StatelessWidget {
+/// Clean, unmistakable SDES Home Command Center:
+/// - Signature SDES Royal Violet -> Deep Teal header with Streak & Score pills
+/// - One Hero Focus & App-Blocking Card (HH:MM:SS timer + Blocked Apps pill + Duration pill + Start Blocking CTA)
+/// - Clean AI Schedule Planner card + Today's Schedule list (zero clutter or competing cards)
+class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
 
   @override
+  State<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<TodayScreen> {
+  void _promptCreateSchedule(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('No schedule yet — create a schedule first to start blocking.'),
+      ),
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ScheduleDetailScreen()),
+    );
+  }
+
+  Future<void> _handleBlockNow(
+    BuildContext context,
+    FocusProvider focus,
+    ScheduleProvider schedule,
+    SettingsProvider settings,
+    SystemPermissionsProvider perms,
+  ) async {
+    final targetBlock = schedule.activeOrNextFocusBlock();
+    if (focus.state != FocusState.paused && targetBlock == null) {
+      _promptCreateSchedule(context);
+      return;
+    }
+
+    await perms.refresh();
+    if (!context.mounted) return;
+
+    if (!perms.blockingReady) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
+      );
+      if (!context.mounted) return;
+      await perms.refresh();
+      if (!perms.blockingReady) return;
+    }
+
+    if (focus.state != FocusState.paused && targetBlock != null) {
+      final blockDur = schedule.durationForBlock(targetBlock);
+      focus.setTask(
+        targetBlock.title,
+        '${targetBlock.startTime} — ${targetBlock.endTime}',
+        blockDur,
+        deviceMode: targetBlock.deviceMode,
+      );
+      focus.setBlockedApps(targetBlock.blockedApps);
+      schedule.defaultAllowed = settings.allowedDuringFocusPackages;
+      focus.startFocusWith(
+        extraApps: settings.activeBlockedPackages,
+        blockAll: settings.blockAllDuringFocus || targetBlock.isLaptopStrict,
+        allowedApps: schedule.allowedFor(targetBlock),
+      );
+    } else {
+      focus.startFocusWith(
+        extraApps: settings.activeBlockedPackages,
+        blockAll: settings.blockAllDuringFocus,
+        allowedApps: settings.allowedDuringFocusPackages,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Consumer5<AppStateProvider, FocusProvider, UserProfileProvider, ScheduleProvider,
-        SystemPermissionsProvider>(
-      builder: (context, app, focus, profile, schedule, perms, _) {
+    return Consumer6<AppStateProvider, FocusProvider, UserProfileProvider, ScheduleProvider,
+        SettingsProvider, SystemPermissionsProvider>(
+      builder: (context, app, focus, profile, schedule, settings, perms, _) {
+        final isRunning = focus.state == FocusState.running;
+        final isPaused = focus.state == FocusState.paused;
+        final nextBlock = schedule.activeOrNextFocusBlock();
+        final blockedCount = focus.blockedApps.isEmpty
+            ? settings.activeBlockedPackages.length
+            : focus.blockedApps.length;
+
+        final rem = (isRunning || isPaused)
+            ? focus.remaining
+            : (nextBlock != null ? schedule.durationForBlock(nextBlock) : Duration.zero);
+        final hh = rem.inHours.toString().padLeft(2, '0');
+        final mm = rem.inMinutes.remainder(60).toString().padLeft(2, '0');
+        final ss = rem.inSeconds.remainder(60).toString().padLeft(2, '0');
+
+        final durMins = (isRunning || isPaused)
+            ? focus.totalDuration.inMinutes
+            : (nextBlock != null ? schedule.durationForBlock(nextBlock).inMinutes : 0);
+        final durLabel = durMins <= 0
+            ? 'No block'
+            : (durMins >= 60
+                ? (durMins % 60 == 0 ? '${durMins ~/ 60}h' : '${durMins ~/ 60}h ${durMins % 60}m')
+                : '${durMins}m');
+
+        final upcoming = schedule.blocks.where((b) => !b.isCompleted).toList();
         final now = DateTime.now();
-        final todayBlocks = schedule.blocks.where((b) => !b.isCompleted).toList();
-        final fmt = DateFormat('h:mm a');
+        final dayRibbon = List.generate(5, (i) => now.subtract(Duration(days: 2 - i)));
 
-        ScheduleBlock? activeBlock;
-        for (final b in todayBlocks) {
-          try {
-            final s = fmt.parse(b.startTime);
-            final e = fmt.parse(b.endTime);
-            final start = DateTime(now.year, now.month, now.day, s.hour, s.minute);
-            final end = DateTime(now.year, now.month, now.day, e.hour, e.minute);
-            if (!now.isBefore(start) && now.isBefore(end)) {
-              activeBlock = b;
-              break;
-            }
-          } catch (_) {}
-        }
-
-        ScheduleBlock? nextBlock;
-        for (final b in todayBlocks) {
-          if (b == activeBlock) continue;
-          try {
-            final s = fmt.parse(b.startTime);
-            final start = DateTime(now.year, now.month, now.day, s.hour, s.minute);
-            if (start.isAfter(now)) {
-              nextBlock = b;
-              break;
-            }
-          } catch (_) {}
-        }
-
-        return CosmicBackground(
-          child: SafeArea(
-            bottom: false,
+        return Scaffold(
+          backgroundColor: SDESColors.bg,
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 36),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ── Liquid Glass Header ───────────────────────────────
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                  child: Row(
+                // ── Signature SDES Deep Royal Violet -> Teal Top Header ──
+                Container(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    MediaQuery.of(context).padding.top + 14,
+                    20,
+                    38,
+                  ),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF3B1D8C), Color(0xFF5B21B6), Color(0xFF0D9488)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${app.greeting}, ${profile.name}'.toUpperCase(),
-                              style: SDESFonts.mono(
-                                size: 10,
-                                weight: FontWeight.w700,
-                                color: SDESColors.cyanLight,
-                                letterSpacing: 1.1,
+                      Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => settings.isMobileOnly
+                                    ? const PermissionsSetupScreen()
+                                    : const ConnectionCenterScreen(),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 2),
-                            Row(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.16),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: Colors.white.withOpacity(0.24)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    settings.isMobileOnly
+                                        ? Icons.smartphone_rounded
+                                        : Icons.devices_rounded,
+                                    color: Colors.white,
+                                    size: 14,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    settings.isMobileOnly
+                                        ? 'Mobile Only'
+                                        : (app.isConnected ? 'Desktop Synced' : 'Pair Laptop'),
+                                    style: SDESFonts.body(
+                                      size: 11.5,
+                                      weight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          _HeaderStatPill(
+                            icon: Icons.local_fire_department_rounded,
+                            iconColor: const Color(0xFFEA580C),
+                            text: '${app.streak}d',
+                          ),
+                          const SizedBox(width: 8),
+                          _HeaderStatPill(
+                            icon: Icons.bolt_rounded,
+                            iconColor: const Color(0xFF5B21B6),
+                            text: '${app.disciplineScore}%',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        '${app.greeting}, ${profile.name}',
+                        style: SDESFonts.display(
+                          size: 24,
+                          weight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      // Clean 5-day date strip
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: dayRibbon.map((d) {
+                          final isToday = d.day == now.day && d.month == now.month;
+                          return Container(
+                            width: 58,
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: isToday ? Colors.white : Colors.white.withOpacity(0.14),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Column(
                               children: [
                                 Text(
-                                  'Home',
-                                  style: SDESFonts.display(size: 26, weight: FontWeight.w800),
+                                  DateFormat('E').format(d),
+                                  style: SDESFonts.body(
+                                    size: 11,
+                                    weight: FontWeight.w600,
+                                    color: isToday ? SDESColors.violet : Colors.white70,
+                                  ),
                                 ),
-                                const SizedBox(width: 10),
-                                SDESBadge(
-                                  text: app.currentDate,
-                                  color: SDESColors.textSecondary,
-                                  fontSize: 9,
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${d.day}',
+                                  style: SDESFonts.display(
+                                    size: 16,
+                                    weight: FontWeight.w800,
+                                    color: isToday ? SDESColors.ink : Colors.white,
+                                  ),
                                 ),
                               ],
                             ),
-                          ],
-                        ),
+                          );
+                        }).toList(),
                       ),
-                      GlassIconButton(
-                        icon: Icons.notifications_outlined,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const RemindersScreen()),
+                    ],
+                  ),
+                ),
+
+                // ── Hero Focus & App-Blocking Card (Overlaps Header Cleanly) ──
+                Transform.translate(
+                  offset: const Offset(0, -22),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: GlassCard(
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                      borderRadius: 28,
+                      elevation: 14,
+                      child: Column(
+                        children: [
+                          Text(
+                            isRunning
+                                ? (focus.currentTask.isEmpty ? 'Focus Active' : focus.currentTask)
+                                : (nextBlock != null ? nextBlock.title : 'Focus & Block Timer'),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SDESFonts.display(size: 20, weight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 8),
+                          SDESBadge(
+                            text: isRunning
+                                ? (settings.blockAllDuringFocus
+                                    ? 'STRICT SHIELD ON • ALL APPS BLOCKED'
+                                    : 'SHIELD ON • $blockedCount APPS LOCKED')
+                                : (nextBlock == null
+                                    ? 'NO SCHEDULE YET • CREATE SCHEDULE TO START'
+                                    : (perms.blockingReady
+                                        ? '${nextBlock.startTime} – ${nextBlock.endTime} • READY'
+                                        : 'SETUP 2 PERMISSIONS TO BLOCK')),
+                            color: isRunning
+                                ? SDESColors.emerald
+                                : (nextBlock == null
+                                    ? SDESColors.textMuted
+                                    : (perms.blockingReady ? SDESColors.violet : SDESColors.crimson)),
+                            pulsing: isRunning,
+                            fontSize: 9,
+                          ),
+                          const SizedBox(height: 18),
+
+                          // Crisp HH : MM : SS Segmented Digits (responsive width)
+                          Row(
+                            children: [
+                              Expanded(child: _TimerDigitBox(value: hh, label: 'Hours', active: isRunning)),
+                              _TimerColon(active: isRunning),
+                              Expanded(child: _TimerDigitBox(value: mm, label: 'Minutes', active: isRunning)),
+                              _TimerColon(active: isRunning),
+                              Expanded(child: _TimerDigitBox(value: ss, label: 'Seconds', active: isRunning)),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+
+                          // Clean 2-pill selector row: Blocked Apps + Duration
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: GestureDetector(
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const AppRestrictionsScreen(),
+                                    ),
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF6F5FB),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(color: SDESColors.cardBorder),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(Icons.shield_rounded,
+                                            size: 18, color: SDESColors.crimson),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            settings.blockAllDuringFocus
+                                                ? 'All apps (${settings.allowedDuringFocusPackages.length} allowed)'
+                                                : '$blockedCount blocked apps',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: SDESFonts.body(
+                                              size: 13,
+                                              weight: FontWeight.w700,
+                                              color: SDESColors.ink,
+                                            ),
+                                          ),
+                                        ),
+                                        const Icon(Icons.chevron_right_rounded,
+                                            size: 18, color: SDESColors.textMuted),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                flex: 2,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    if (nextBlock == null) {
+                                      _promptCreateSchedule(context);
+                                    } else {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => ScheduleDetailScreen(block: nextBlock),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF6F5FB),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(color: SDESColors.cardBorder),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(Icons.timer_outlined,
+                                            size: 16, color: SDESColors.violet),
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            durLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: SDESFonts.body(
+                                              size: 12.5,
+                                              weight: FontWeight.w800,
+                                              color: SDESColors.ink,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        const Icon(Icons.chevron_right_rounded,
+                                            size: 16, color: SDESColors.textMuted),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Primary Full-Width Pill Button
+                          if (!isRunning && !isPaused)
+                            SizedBox(
+                              width: double.infinity,
+                              child: SDESButton(
+                                label: nextBlock == null
+                                    ? 'Create Schedule to Start'
+                                    : (perms.blockingReady
+                                        ? 'Block Now'
+                                        : 'Enable Shield & Block Now'),
+                                icon: nextBlock == null
+                                    ? Icons.add_circle_outline_rounded
+                                    : Icons.play_arrow_rounded,
+                                gradient: const [Color(0xFF5B21B6), Color(0xFF0D9488)],
+                                onTap: () => _handleBlockNow(context, focus, schedule, settings, perms),
+                              ),
+                            )
+                          else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SDESButton(
+                                    label: isRunning ? 'Pause' : 'Resume',
+                                    icon: isRunning
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    gradient: isRunning
+                                        ? const [SDESColors.amber, SDESColors.rose]
+                                        : const [Color(0xFF5B21B6), Color(0xFF0D9488)],
+                                    onTap: () {
+                                      if (isRunning) {
+                                        focus.pauseFocus();
+                                      } else {
+                                        _handleBlockNow(context, focus, schedule, settings, perms);
+                                      }
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                GlassIconButton(
+                                  icon: Icons.free_breakfast_rounded,
+                                  size: 54,
+                                  iconColor: SDESColors.amber,
+                                  tintColor: SDESColors.amber,
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => const BreakScreen()),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GlassIconButton(
+                                  icon: Icons.stop_rounded,
+                                  size: 54,
+                                  iconColor: SDESColors.crimson,
+                                  tintColor: SDESColors.crimson,
+                                  onTap: () => focus.endFocus(),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // ── Clean AI Planner Action Card ──
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: GlassCard(
+                    padding: const EdgeInsets.all(16),
+                    borderRadius: 22,
+                    onTap: () => AiScheduleBridgeSheet.open(context),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            gradient: SDESColors.violetCyanGradient,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(Icons.auto_awesome_rounded,
+                              color: Colors.white, size: 21),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Plan Today with AI (Free)',
+                                style: SDESFonts.display(size: 15, weight: FontWeight.w800),
+                              ),
+                              Text(
+                                'ChatGPT • Gemini • Grok • Claude • Kimi',
+                                style: SDESFonts.body(size: 11.5, color: SDESColors.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: SDESColors.textMuted),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // ── Clean Today's Schedule Section ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          "Today's Sessions",
+                          overflow: TextOverflow.ellipsis,
+                          style: SDESFonts.display(size: 17, weight: FontWeight.w800),
                         ),
                       ),
                       const SizedBox(width: 8),
                       GestureDetector(
                         onTap: () => Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const ConnectionCenterScreen()),
+                          MaterialPageRoute(builder: (_) => const ScheduleDetailScreen()),
                         ),
-                        child: SDESBadge(
-                          text: app.syncStatus,
-                          color: app.isConnected ? SDESColors.emerald : SDESColors.amber,
-                          fontSize: 8.5,
-                          pulsing: app.isConnected,
+                        child: Text(
+                          '+ Add Block',
+                          style: SDESFonts.body(
+                            size: 13,
+                            weight: FontWeight.w700,
+                            color: SDESColors.violet,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
 
-                // ── Scrollable Body ───────────────────────────────────
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Subtle non-blocking shield hint when core blocking permissions aren't granted yet
-                        if (!perms.blockingReady) ...[
-                          GlassCard(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            borderRadius: 18,
-                            borderColor: SDESColors.amber.withOpacity(0.45),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.shield_outlined, color: SDESColors.amber, size: 20),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Enable App Blocking & Overlay to activate distraction shield',
-                                    style: SDESFonts.body(
-                                      size: 12,
-                                      weight: FontWeight.w600,
-                                      color: SDESColors.amber,
-                                    ),
-                                  ),
-                                ),
-                                const Icon(Icons.chevron_right_rounded, color: SDESColors.amber, size: 18),
-                              ],
+                if (upcoming.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: GlassCard(
+                      padding: const EdgeInsets.all(18),
+                      borderRadius: 22,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ScheduleDetailScreen()),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.add_rounded, size: 19, color: SDESColors.violet),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Add your first scheduled focus block',
+                              overflow: TextOverflow.ellipsis,
+                              style: SDESFonts.body(
+                                size: 13.5,
+                                weight: FontWeight.w700,
+                                color: SDESColors.ink,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 14),
                         ],
-
-                        // ── 3-Column Glass Stats Row ──────────────────
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _MiniStatCard(
-                                label: 'Focus Score',
-                                value: '${app.disciplineScore}%',
-                                color: SDESColors.violetLight,
-                                icon: Icons.bolt_rounded,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _MiniStatCard(
-                                label: 'Streak',
-                                value: '${app.streak}d',
-                                color: SDESColors.amber,
-                                icon: Icons.local_fire_department_rounded,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _MiniStatCard(
-                                label: 'Violations',
-                                value: '${app.violations}',
-                                color: SDESColors.crimson,
-                                icon: Icons.shield_rounded,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        // ── Hero Active / Next Session Card ───────────
-                        if (activeBlock != null)
-                          _ActiveSessionCard(block: activeBlock, focus: focus)
-                        else
-                          _NoActiveSession(nextBlock: nextBlock),
-                        const SizedBox(height: 14),
-
-                        // ── Quick 5-LLM AI Planner Glass Banner ───────
-                        GlassCard(
-                          padding: const EdgeInsets.all(15),
+                      ),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: Column(
+                      children: upcoming.take(4).map((b) {
+                        return GlassCard(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
                           borderRadius: 20,
-                          borderColor: SDESColors.cyan.withOpacity(0.35),
-                          glowColor: SDESColors.cyan,
-                          onTap: () => AiScheduleBridgeSheet.open(context),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => ScheduleDetailScreen(block: b)),
+                          ),
                           child: Row(
                             children: [
                               Container(
-                                width: 42,
-                                height: 42,
+                                width: 10,
+                                height: 38,
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  gradient: SDESColors.violetCyanGradient,
+                                  color: b.blockType == 'break'
+                                      ? SDESColors.amber
+                                      : SDESColors.violet,
+                                  borderRadius: BorderRadius.circular(999),
                                 ),
-                                child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 20),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -226,83 +603,23 @@ class TodayScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Generate Schedule with AI',
-                                      style: SDESFonts.body(size: 14, weight: FontWeight.w700),
+                                      b.title,
+                                      style: SDESFonts.display(size: 15, weight: FontWeight.w800),
                                     ),
                                     Text(
-                                      'ChatGPT • Gemini • Grok • Claude • Kimi (Free)',
-                                      style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
+                                      '${b.startTime} – ${b.endTime}',
+                                      style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Icon(Icons.arrow_forward_ios_rounded,
-                                  size: 14, color: SDESColors.cyanLight),
+                              const Icon(Icons.chevron_right_rounded, color: SDESColors.textMuted),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 18),
-
-                        // ── Today's Schedule List ─────────────────────
-                        if (todayBlocks.isNotEmpty) ...[
-                          Row(
-                            children: [
-                              Text(
-                                "Today's Schedule",
-                                style: SDESFonts.display(size: 17, weight: FontWeight.w700),
-                              ),
-                              const Spacer(),
-                              Text(
-                                '${todayBlocks.length} block${todayBlocks.length == 1 ? '' : 's'}',
-                                style: SDESFonts.mono(size: 10, color: SDESColors.textMuted),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          ...todayBlocks.map((b) => _ScheduleBlockTile(
-                                block: b,
-                                isActive: b == activeBlock,
-                              )),
-                        ] else ...[
-                          GlassCard(
-                            padding: const EdgeInsets.all(22),
-                            child: Column(
-                              children: [
-                                Icon(Icons.calendar_today_outlined,
-                                    size: 38, color: SDESColors.textMuted.withOpacity(0.55)),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No schedule for today',
-                                  style: SDESFonts.display(
-                                    size: 17,
-                                    weight: FontWeight.w700,
-                                    color: SDESColors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Create a block manually or build a strict whitelist plan using any free AI model.',
-                                  textAlign: TextAlign.center,
-                                  style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
-                                ),
-                                const SizedBox(height: 16),
-                                SDESButton(
-                                  label: 'CREATE SCHEDULE BLOCK',
-                                  icon: Icons.add_rounded,
-                                  isSmall: true,
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const ScheduleDetailScreen()),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
+                        );
+                      }).toList(),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -312,329 +629,104 @@ class TodayScreen extends StatelessWidget {
   }
 }
 
-class _ActiveSessionCard extends StatelessWidget {
-  final ScheduleBlock block;
-  final FocusProvider focus;
-  const _ActiveSessionCard({required this.block, required this.focus});
-
-  Color _blockColor() {
-    switch (block.color) {
-      case 'cyan':
-        return SDESColors.cyanLight;
-      case 'emerald':
-        return SDESColors.emerald;
-      case 'amber':
-        return SDESColors.amber;
-      case 'rose':
-        return SDESColors.rose;
-      default:
-        return SDESColors.violetLight;
-    }
-  }
-
-  Duration _blockDuration(ScheduleBlock b) {
-    try {
-      final fmt = DateFormat('h:mm a');
-      final s = fmt.parse(b.startTime);
-      final e = fmt.parse(b.endTime);
-      final diff = (e.hour * 60 + e.minute) - (s.hour * 60 + s.minute);
-      return Duration(minutes: diff > 0 ? diff : diff + 24 * 60);
-    } catch (_) {
-      return const Duration(hours: 1);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _blockColor();
-    return GlassCard(
-      borderColor: color.withOpacity(0.55),
-      glowColor: color,
-      padding: const EdgeInsets.all(18),
-      onTap: () {
-        if (focus.state != FocusState.running) {
-          focus.setTask(
-            block.title,
-            '${block.startTime} — ${block.endTime}',
-            _blockDuration(block),
-            deviceMode: block.deviceMode,
-          );
-          focus.setBlockedApps(block.blockedApps);
-        }
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const FocusScreen()));
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const SDESBadge(text: 'ACTIVE NOW', color: SDESColors.emerald, fontSize: 8.5, pulsing: true),
-              if (block.isLaptopStrict) ...[
-                const SizedBox(width: 6),
-                const SDESBadge(text: 'PHONE LOCKED', color: SDESColors.crimson, fontSize: 8),
-              ],
-              const Spacer(),
-              Text(
-                '${block.startTime} – ${block.endTime}',
-                style: SDESFonts.mono(size: 9.5, color: SDESColors.textMuted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(block.title, style: SDESFonts.display(size: 22, weight: FontWeight.w800)),
-          const SizedBox(height: 2),
-          Text(block.category, style: SDESFonts.body(size: 12, color: color, weight: FontWeight.w600)),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: SDESColors.cardBorder),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  focus.remainingFormatted,
-                  style: SDESFonts.mono(size: 34, weight: FontWeight.w800, color: SDESColors.textPrimary),
-                ),
-                Text('remaining', style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SDESButton(
-            label: focus.state == FocusState.running ? 'PAUSE FOCUS' : 'START FOCUS',
-            icon: focus.state == FocusState.running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            gradient: [color, SDESColors.cyan],
-            onTap: () {
-              final settings = context.read<SettingsProvider>();
-              if (focus.state != FocusState.running) {
-                focus.setTask(
-                  block.title,
-                  '${block.startTime} — ${block.endTime}',
-                  _blockDuration(block),
-                  deviceMode: block.deviceMode,
-                );
-                focus.setBlockedApps(block.blockedApps);
-                focus.startFocusWith(extraApps: settings.activeBlockedPackages);
-              } else {
-                focus.pauseFocus();
-              }
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const FocusScreen()));
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NoActiveSession extends StatefulWidget {
-  final ScheduleBlock? nextBlock;
-  const _NoActiveSession({this.nextBlock});
-
-  @override
-  State<_NoActiveSession> createState() => _NoActiveSessionState();
-}
-
-class _NoActiveSessionState extends State<_NoActiveSession> {
-  Timer? _ticker;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  String? _countdownText() {
-    final b = widget.nextBlock;
-    if (b == null) return null;
-    try {
-      final now = DateTime.now();
-      final s = DateFormat('h:mm a').parse(b.startTime);
-      final start = DateTime(now.year, now.month, now.day, s.hour, s.minute);
-      final diff = start.difference(now);
-      if (diff.isNegative || diff.inSeconds <= 0) return 'starting now…';
-      final h = diff.inHours;
-      final m = diff.inMinutes.remainder(60);
-      final sec = diff.inSeconds.remainder(60);
-      if (h > 0) return 'in ${h}h ${m}m';
-      if (m > 0) return 'in ${m.toString().padLeft(2, '0')}m ${sec.toString().padLeft(2, '0')}s';
-      return 'in ${sec}s';
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final b = widget.nextBlock;
-    final countdown = _countdownText();
-    return GlassCard(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: SDESColors.violet.withOpacity(0.18),
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: SDESColors.violet.withOpacity(0.35)),
-            ),
-            child: const Icon(Icons.timer_outlined, color: SDESColors.violetLight, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('No active session', style: SDESFonts.display(size: 16, weight: FontWeight.w700)),
-                if (b != null) ...[
-                  Text(
-                    'Next: ${b.title} at ${b.startTime}',
-                    style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
-                  ),
-                  if (countdown != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Starts $countdown',
-                      style: SDESFonts.mono(size: 12, weight: FontWeight.w700, color: SDESColors.cyanLight),
-                    ),
-                  ],
-                ] else
-                  Text(
-                    'Tap "Generate with AI" or + to build today\'s schedule',
-                    style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ScheduleBlockTile extends StatelessWidget {
-  final ScheduleBlock block;
-  final bool isActive;
-  const _ScheduleBlockTile({required this.block, required this.isActive});
-
-  Color _blockColor() {
-    switch (block.color) {
-      case 'cyan':
-        return SDESColors.cyanLight;
-      case 'emerald':
-        return SDESColors.emerald;
-      case 'amber':
-        return SDESColors.amber;
-      case 'rose':
-        return SDESColors.rose;
-      default:
-        return SDESColors.violetLight;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _blockColor();
-    return GlassCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      borderRadius: 18,
-      borderColor: isActive ? color.withOpacity(0.6) : SDESColors.glassRim,
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => ScheduleDetailScreen(block: block)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 44,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: [BoxShadow(color: color.withOpacity(0.55), blurRadius: 8)],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  block.title,
-                  style: SDESFonts.body(size: 14, weight: FontWeight.w700),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 5),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${block.startTime} – ${block.endTime}',
-                      style: SDESFonts.mono(size: 10, color: SDESColors.textMuted),
-                    ),
-                    SDESBadge(text: block.category, color: color, fontSize: 8),
-                    if (block.source == 'desktop')
-                      const SDESBadge(text: 'DESKTOP', color: SDESColors.cyanLight, fontSize: 7.5),
-                    if (block.source == 'ai')
-                      const SDESBadge(text: 'AI', color: SDESColors.violetLight, fontSize: 7.5),
-                    if (block.isLaptopStrict)
-                      const SDESBadge(text: 'PHONE LOCKED', color: SDESColors.crimson, fontSize: 7.5),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (isActive)
-            const SDESBadge(text: 'ACTIVE', color: SDESColors.emerald, fontSize: 8, pulsing: true),
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniStatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
+class _HeaderStatPill extends StatelessWidget {
   final IconData icon;
-  const _MiniStatCard({
-    required this.label,
-    required this.value,
-    required this.color,
+  final Color iconColor;
+  final String text;
+
+  const _HeaderStatPill({
     required this.icon,
+    required this.iconColor,
+    required this.text,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GlassCard(
-      padding: const EdgeInsets.all(13),
-      borderRadius: 18,
-      borderColor: color.withOpacity(0.28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 17, color: color),
-          const SizedBox(height: 8),
-          Text(value, style: SDESFonts.display(size: 21, weight: FontWeight.w800, color: color)),
-          Text(label, style: SDESFonts.body(size: 10, color: SDESColors.textMuted)),
+          Icon(icon, size: 15, color: iconColor),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: SDESFonts.body(size: 12.5, weight: FontWeight.w800, color: SDESColors.ink),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _TimerDigitBox extends StatelessWidget {
+  final String value;
+  final String label;
+  final bool active;
+
+  const _TimerDigitBox({
+    required this.value,
+    required this.label,
+    required this.active,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFFF5F3FF) : const Color(0xFFF8F7FC),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: active ? SDESColors.violet.withOpacity(0.35) : SDESColors.cardBorder,
+            ),
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: SDESFonts.display(
+                  size: 30,
+                  weight: FontWeight.w900,
+                  color: active ? SDESColors.violet : SDESColors.ink,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          label,
+          style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
+        ),
+      ],
+    );
+  }
+}
+
+class _TimerColon extends StatelessWidget {
+  final bool active;
+  const _TimerColon({required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 20),
+      child: Text(
+        ':',
+        style: SDESFonts.display(
+          size: 28,
+          weight: FontWeight.w900,
+          color: active ? SDESColors.violet : SDESColors.textMuted,
+        ),
       ),
     );
   }

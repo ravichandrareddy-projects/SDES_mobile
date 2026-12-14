@@ -6,8 +6,10 @@ import '../widgets/shared_widgets.dart';
 import '../providers/schedule_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/settings_provider.dart';
+import '../providers/system_permissions_provider.dart';
 import 'focus_screen.dart';
 import 'app_picker_screen.dart';
+import 'permissions_setup_screen.dart';
 
 class ScheduleDetailScreen extends StatefulWidget {
   final ScheduleBlock? block;
@@ -133,6 +135,9 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
       tasks: rawTasks.isEmpty ? [title] : rawTasks,
       blockedApps: _blockedPackages,
       allowedApps: widget.block?.allowedApps ?? const [],
+      mobileAllowedApps: _deviceMode == 'laptop_strict'
+          ? const []
+          : (widget.block?.mobileAllowedApps ?? const []),
       allowedWebsites: widget.block?.allowedWebsites ?? const [],
       allowedFiles: widget.block?.allowedFiles ?? const [],
       blockType: _category.toLowerCase() == 'break' ? 'break' : 'focus',
@@ -147,7 +152,7 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
     if (pop) Navigator.pop(context);
   }
 
-  void _startFocusNow() {
+  Future<void> _startFocusNow() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -155,9 +160,27 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
       );
       return;
     }
+    final perms = context.read<SystemPermissionsProvider>();
+    await perms.refresh();
+    if (!mounted) return;
+    if (!perms.blockingReady) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
+      );
+      if (!mounted) return;
+      await perms.refresh();
+      if (!perms.blockingReady) return;
+    }
     _saveSchedule(pop: false);
     final focus = context.read<FocusProvider>();
     final settings = context.read<SettingsProvider>();
+    final explicitMobileAllow = widget.block?.mobileAllowedApps ?? const <String>[];
+    final allowed = _deviceMode == 'laptop_strict'
+        ? const <String>[]
+        : (explicitMobileAllow.isNotEmpty
+            ? explicitMobileAllow
+            : settings.allowedDuringFocusPackages);
     focus.setTask(
       title,
       '${_formatTime(_startTime)} — ${_formatTime(_endTime)}',
@@ -165,7 +188,11 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
       deviceMode: _deviceMode,
     );
     focus.setBlockedApps(_blockedPackages);
-    focus.startFocusWith(extraApps: settings.activeBlockedPackages);
+    focus.startFocusWith(
+      extraApps: settings.activeBlockedPackages,
+      blockAll: settings.blockAllDuringFocus || _deviceMode == 'laptop_strict',
+      allowedApps: allowed,
+    );
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const FocusScreen()),

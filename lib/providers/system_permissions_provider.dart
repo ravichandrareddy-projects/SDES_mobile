@@ -11,15 +11,14 @@ class SystemPermissionsProvider extends ChangeNotifier {
   bool usage = false;
   bool loading = false;
 
-  /// Core 2 Android permissions required for active app blocking.
-  bool get blockingReady => overlay && accessibility;
+  /// Core 2 unrestricted Android permissions required for instant app blocking
+  /// (Usage Access + Display Over Other Apps — zero Android 13–17 Restricted Settings wall!).
+  bool get blockingReady => overlay && (usage || accessibility);
 
-  /// Backwards-compatible alias — reflects essential blocking readiness without
-  /// trapping the user behind the stubbed notification-listener service.
+  /// Backwards-compatible alias.
   bool get coreReady => blockingReady;
 
-  int get essentialGrantedCount =>
-      [accessibility, overlay].where((e) => e).length;
+  int get essentialGrantedCount => [usage, overlay].where((e) => e).length;
   int get essentialTotalCount => 2;
 
   int get grantedCount => [

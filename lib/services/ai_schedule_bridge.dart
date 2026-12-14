@@ -134,6 +134,7 @@ class AiScheduleBridge {
     String customNote = '',
     List<String> desktopApps = const [],
     List<String> mobileApps = const [],
+    bool mobileOnly = false,
   }) {
     final lines = <String>[];
     if (selectedTopics.isNotEmpty) {
@@ -147,18 +148,31 @@ class AiScheduleBridge {
     }
 
     final contextSection = lines.isNotEmpty
-        ? '\nOptional notes the user already provided:\n${lines.join('\n')}\n(Still ask any missing questions about their daily routine, exact time slots, and laptop vs. mobile rules before building plans.)\n'
+        ? '\nOptional notes the user already provided:\n${lines.join('\n')}\n(Still ask any missing questions about their daily routine and exact time slots before building plans.)\n'
         : '\nThe user has NOT provided their routine or goals yet — start STEP 1 right now!\n';
 
     final invLines = <String>[
-      '- Default SDES Browser: Google Chrome (chrome.exe / google-chrome)',
-      if (desktopApps.isNotEmpty)
+      if (!mobileOnly) '- Default SDES Browser: Google Chrome (chrome.exe / google-chrome)',
+      if (!mobileOnly && desktopApps.isNotEmpty)
         '- Desktop Installed Apps (${desktopApps.length}): ${desktopApps.take(80).join(', ')}',
       if (mobileApps.isNotEmpty)
         '- Mobile Downloaded Apps (${mobileApps.length}): ${mobileApps.take(80).join(', ')}',
     ];
-    final inventorySection =
-        '\nCONNECTED DEVICE APP INVENTORY (choose allowed_apps and mobile_allowed_apps ONLY from these real installed apps — everything else will be strictly blocked by SDES):\n${invLines.join('\n')}\n';
+    final inventorySection = mobileOnly
+        ? '\nMOBILE-ONLY DEVICE APP INVENTORY (user selected Mobile Only — NO laptop constraints! Choose mobile_allowed_apps ONLY from these real phone apps; SDES will block every other app on the phone):\n${invLines.join('\n')}\n'
+        : '\nCONNECTED DEVICE APP INVENTORY (choose allowed_apps and mobile_allowed_apps ONLY from these real installed apps — everything else will be strictly blocked by SDES):\n${invLines.join('\n')}\n';
+
+    final step1DeviceQuestion = mobileOnly
+        ? '  3. Which phone study/utility apps I need open during each block (SDES will block all distracting apps on my phone automatically — I am in Mobile-Only Mode, so no laptop blocks)'
+        : '  3. Which sessions require my laptop (where SDES should STRICTLY lock my phone) vs. which sessions allow mobile study';
+
+    final step1Confirm = mobileOnly
+        ? 'confirm you received my Android Mobile downloaded apps list (Mobile-Only Mode — no laptop constraints)'
+        : 'confirm you received my connected Laptop + Mobile installed apps list';
+
+    final schemaModeRule = mobileOnly
+        ? '- User is in MOBILE-ONLY mode: set "device_mode" to "mobile_allowed" for study blocks (or "both" for breaks), keep "allowed_apps": [], and pick ONLY real phone package names from the Mobile Downloaded Apps inventory for "mobile_allowed_apps".'
+        : '- Keep Google Chrome as the default browser when web docs/tutorials are needed.\n- Set "device_mode" to "laptop_strict" whenever the block is laptop-only (keep "mobile_allowed_apps": [] so the phone stays strictly locked), "mobile_allowed" for phone study, or "both".';
 
     return '''
 You are acting as the AI Schedule Coach for the SDES (Strict Discipline Enforcement System) app.
@@ -168,17 +182,17 @@ SDES is an indie focus & distraction-blocking app that does not bundle a paid AI
 
 CRITICAL RULE FOR YOUR FIRST REPLY:
 - Do NOT generate a schedule and do NOT output any JSON yet!
-- First, greet me briefly, confirm you received my connected Laptop + Mobile installed apps list, and IMMEDIATELY ask me:
+- First, greet me briefly, $step1Confirm, and IMMEDIATELY ask me:
   1. What subjects, skills, or work I want to focus on today/this week
   2. My daily routine & exact available time slots (morning, afternoon, evening, breaks)
-  3. Which sessions require my laptop (where SDES should STRICTLY lock my phone) vs. which sessions allow mobile study
+$step1DeviceQuestion
 - Wait for my answers before proposing any schedule.
 
 STEP 2 — Propose 2 to 3 Different Plans (only AFTER I answer):
 - Give me 2 to 3 distinct schedule options in plain, readable text so I can compare, tweak, and pick my favorite plan.
 
 STEP 3 — Final SDES Import JSON (only AFTER I pick a plan):
-- Once I choose a plan, output ONE fenced ```json block matching this exact field schema (replace all <placeholders> with my real plan and pick exact app names from my Connected Device App Inventory below):
+- Once I choose a plan, output ONE fenced ```json block matching this exact field schema (replace all <placeholders> with my real plan and pick exact app names from my inventory below):
 
 ```json
 {
@@ -190,11 +204,11 @@ STEP 3 — Final SDES Import JSON (only AFTER I pick a plan):
       "start_time": "HH:mm",
       "end_time": "HH:mm",
       "category": "<Deep Work | Coding | Learning | Review | Break>",
-      "device_mode": "<laptop_strict | mobile_allowed | both>",
-      "allowed_apps": ["<pick exact desktop apps from inventory>"],
+      "device_mode": "${mobileOnly ? 'mobile_allowed' : '<laptop_strict | mobile_allowed | both>'}",
+      "allowed_apps": ${mobileOnly ? '[]' : '["<pick exact desktop apps from inventory>"]'},
       "allowed_websites": ["<only domains or URLs needed for this block>"],
       "allowed_files": ["<only file names, extensions, or folders needed>"],
-      "mobile_allowed_apps": ["<empty [] when laptop_strict, else exact mobile package names from inventory>"],
+      "mobile_allowed_apps": ["<exact mobile package names from inventory, or [] to lock all phone distractions>"],
       "subtasks": ["<short milestone 1>", "<short milestone 2>"]
     }
   ]
@@ -203,9 +217,8 @@ STEP 3 — Final SDES Import JSON (only AFTER I pick a plan):
 
 Schema rules for Step 3:
 - Use 24-hour "HH:mm" for "start_time" and "end_time".
-- Keep Google Chrome as the default browser when web docs/tutorials are needed.
-- Set "device_mode" to "laptop_strict" whenever the block is laptop-only (keep "mobile_allowed_apps": [] so the phone stays strictly locked), "mobile_allowed" for phone study, or "both".
-- Pick ONLY the exact apps from the inventory below — SDES blocks every other app on both laptop and phone automatically.
+$schemaModeRule
+- Pick ONLY the exact apps from the inventory below — SDES blocks every other distracting app automatically.
 $inventorySection$contextSection''';
   }
 

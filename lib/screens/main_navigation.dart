@@ -12,12 +12,11 @@ import '../providers/reminder_provider.dart';
 import '../providers/system_permissions_provider.dart';
 import 'today_screen.dart';
 import 'schedule_screen.dart';
-import 'focus_screen.dart';
 import 'app_restrictions_screen.dart';
 import 'more_screen.dart';
-import 'schedule_detail_screen.dart';
-import 'ai_schedule_bridge_sheet.dart';
 
+/// Clean 4-tab SDES Mobile shell (Home with Focus Timer, Schedule, Shield, More)
+/// with zero overlapping floating Speed Dial clutter.
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
 
@@ -25,12 +24,8 @@ class MainNavigation extends StatefulWidget {
   State<MainNavigation> createState() => _MainNavigationState();
 }
 
-class _MainNavigationState extends State<MainNavigation>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObserver {
   int _currentIndex = 0;
-  bool _fabOpen = false;
-  late AnimationController _fabController;
-  late Animation<double> _fabScale;
 
   final List<Widget> _screens = const [
     TodayScreen(),
@@ -40,16 +35,12 @@ class _MainNavigationState extends State<MainNavigation>
   ];
 
   Timer? _autoStartTicker;
+  Timer? _initialAutoStartTimer;
   final Set<String> _autoStartedIds = {};
 
   @override
   void initState() {
     super.initState();
-    _fabController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
-    _fabScale = CurvedAnimation(parent: _fabController, curve: Curves.easeOutBack);
     WidgetsBinding.instance.addObserver(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -61,7 +52,8 @@ class _MainNavigationState extends State<MainNavigation>
       _autoStartTicker = Timer.periodic(const Duration(seconds: 30), (_) {
         _checkTimeHitAutoStart();
       });
-      Future.delayed(const Duration(seconds: 4), () {
+      _initialAutoStartTimer?.cancel();
+      _initialAutoStartTimer = Timer(const Duration(seconds: 4), () {
         if (mounted) _checkTimeHitAutoStart();
       });
     });
@@ -81,7 +73,9 @@ class _MainNavigationState extends State<MainNavigation>
           .toList(),
       onSnapshot: (snap) {
         if (!mounted) return;
+        if (settings.isMobileOnly) return;
         final blockPkgs = settings.activeBlockedPackages;
+        schedule.defaultAllowed = settings.allowedDuringFocusPackages;
         schedule.mergeDesktopSchedule(
           snap.todaySchedule,
           defaultBlockedPackages: blockPkgs,
@@ -93,6 +87,9 @@ class _MainNavigationState extends State<MainNavigation>
           endTimeMs: snap.endTimeMs,
           deviceMode: snap.deviceMode,
           blockPackages: blockPkgs,
+          allowedApps: snap.mobileAllowedApps.isNotEmpty
+              ? snap.mobileAllowedApps
+              : settings.allowedDuringFocusPackages,
         );
       },
     );
@@ -102,8 +99,9 @@ class _MainNavigationState extends State<MainNavigation>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       context.read<SystemPermissionsProvider>().refresh();
+      final settings = context.read<SettingsProvider>();
       final appState = context.read<AppStateProvider>();
-      if (appState.isPaired) {
+      if (!settings.isMobileOnly && appState.isPaired) {
         appState.syncNow(silent: true);
       }
     }
@@ -113,7 +111,7 @@ class _MainNavigationState extends State<MainNavigation>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoStartTicker?.cancel();
-    _fabController.dispose();
+    _initialAutoStartTimer?.cancel();
     super.dispose();
   }
 
@@ -129,12 +127,17 @@ class _MainNavigationState extends State<MainNavigation>
 
       var title = payload['title'] as String;
       var apps = List<String>.from(payload['apps'] as List);
+      var allowed = <String>[];
+      var mode = 'both';
+      schedule.defaultAllowed = context.read<SettingsProvider>().allowedDuringFocusPackages;
       var duration = const Duration(minutes: 25);
       var slot = '';
       for (final b in schedule.blocks) {
         if (b.id == blockId) {
           title = b.title;
           apps = b.blockedApps;
+          allowed = schedule.allowedFor(b);
+          mode = b.deviceMode;
           slot = '${b.startTime} — ${b.endTime}';
           try {
             final fmt = DateFormat('h:mm a');
@@ -154,6 +157,8 @@ class _MainNavigationState extends State<MainNavigation>
         slot: slot.isEmpty ? 'Auto-started session' : slot,
         duration: duration,
         apps: apps,
+        deviceMode: mode,
+        allowed: allowed,
       );
     } catch (_) {}
   }
@@ -164,6 +169,7 @@ class _MainNavigationState extends State<MainNavigation>
       final schedule = context.read<ScheduleProvider>();
       final focus = context.read<FocusProvider>();
       if (focus.state == FocusState.running) return;
+      schedule.defaultAllowed = context.read<SettingsProvider>().allowedDuringFocusPackages;
 
       final now = DateTime.now();
       final fmt = DateFormat('h:mm a');
@@ -185,6 +191,7 @@ class _MainNavigationState extends State<MainNavigation>
               duration: duration,
               apps: b.blockedApps,
               deviceMode: b.deviceMode,
+              allowed: schedule.allowedFor(b),
             );
             break;
           }
@@ -200,6 +207,7 @@ class _MainNavigationState extends State<MainNavigation>
     required Duration duration,
     required List<String> apps,
     String deviceMode = 'both',
+    List<String> allowed = const [],
   }) {
     if (!mounted) return;
     final focus = context.read<FocusProvider>();
@@ -209,194 +217,25 @@ class _MainNavigationState extends State<MainNavigation>
 
     focus.setTask(title, slot, duration, deviceMode: deviceMode);
     focus.setBlockedApps(apps);
-    focus.startFocusWith(extraApps: settings.activeBlockedPackages);
+    focus.startFocusWith(
+      extraApps: settings.activeBlockedPackages,
+      blockAll: true,
+      allowedApps: allowed,
+    );
     reminders.announceAutoStart(title, focus.blockedApps.length);
   }
 
-  void _toggleFab() {
-    setState(() => _fabOpen = !_fabOpen);
-    if (_fabOpen) {
-      _fabController.forward();
-    } else {
-      _fabController.reverse();
-    }
-  }
-
-  void _closeFab() {
-    if (!_fabOpen) return;
-    setState(() => _fabOpen = false);
-    _fabController.reverse();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final bottomPad = MediaQuery.of(context).padding.bottom;
-    return Stack(
-      children: [
-        Scaffold(
-          backgroundColor: SDESColors.bg,
-          extendBody: true,
-          body: IndexedStack(
-            index: _currentIndex,
-            children: _screens,
-          ),
-          bottomNavigationBar: SDESBottomNav(
-            currentIndex: _currentIndex,
-            onTap: (i) {
-              _closeFab();
-              setState(() => _currentIndex = i);
-            },
-          ),
-        ),
-        if (_fabOpen)
-          GestureDetector(
-            onTap: _closeFab,
-            child: Container(color: const Color(0xFF0F172A).withOpacity(0.28)),
-          ),
-        // Floating crisp Daylight Speed Dial FAB
-        Positioned(
-          right: 20,
-          bottom: 94 + bottomPad,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_fabOpen) ...[
-                _SpeedDialItem(
-                  label: 'Generate with AI',
-                  icon: Icons.auto_awesome_rounded,
-                  color: SDESColors.cyan,
-                  scale: _fabScale,
-                  onTap: () {
-                    _closeFab();
-                    AiScheduleBridgeSheet.open(context);
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SpeedDialItem(
-                  label: 'Focus Timer',
-                  icon: Icons.timer_rounded,
-                  color: SDESColors.emerald,
-                  scale: _fabScale,
-                  onTap: () {
-                    _closeFab();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const FocusScreen()),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SpeedDialItem(
-                  label: 'New Block',
-                  icon: Icons.calendar_today_rounded,
-                  color: SDESColors.violet,
-                  scale: _fabScale,
-                  onTap: () {
-                    _closeFab();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ScheduleDetailScreen()),
-                    );
-                  },
-                ),
-                const SizedBox(height: 14),
-              ],
-              GestureDetector(
-                onTap: _toggleFab,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: _fabOpen ? SDESColors.rose : SDESColors.ink,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: SDESColors.ink.withOpacity(0.26),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: AnimatedRotation(
-                    turns: _fabOpen ? 0.125 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SpeedDialItem extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color color;
-  final Animation<double> scale;
-  final VoidCallback onTap;
-
-  const _SpeedDialItem({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.scale,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: ScaleTransition(
-        scale: scale,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: SDESColors.cardBorder),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withOpacity(0.10),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Text(label, style: SDESFonts.body(size: 13, weight: FontWeight.w700, color: SDESColors.ink)),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: color.withOpacity(0.38)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withOpacity(0.08),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-            ],
-          ),
-        ),
+    return Scaffold(
+      backgroundColor: SDESColors.bg,
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _screens,
+      ),
+      bottomNavigationBar: SDESBottomNav(
+        currentIndex: _currentIndex,
+        onTap: (i) => setState(() => _currentIndex = i),
       ),
     );
   }

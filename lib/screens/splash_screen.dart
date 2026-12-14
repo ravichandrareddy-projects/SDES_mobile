@@ -52,7 +52,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     bool onboardingDone = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      onboardingDone = prefs.getBool('sdes_onboarding_v4_done') ?? false;
+      onboardingDone = prefs.getBool('sdes_onboarding_v5_done') ?? false;
     } catch (_) {}
 
     if (!mounted) return;

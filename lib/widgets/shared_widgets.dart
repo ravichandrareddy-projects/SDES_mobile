@@ -257,13 +257,17 @@ class SDESBadge extends StatelessWidget {
             _PulsingDot(color: color),
             const SizedBox(width: 5),
           ],
-          Text(
-            text,
-            style: SDESFonts.mono(
-              size: fontSize,
-              weight: FontWeight.w700,
-              color: color,
-              letterSpacing: 0.5,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: SDESFonts.mono(
+                size: fontSize,
+                weight: FontWeight.w700,
+                color: color,
+                letterSpacing: 0.5,
+              ),
             ),
           ),
         ],
@@ -477,7 +481,7 @@ class SDESStatusBar extends StatelessWidget {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-/// Crisp floating white 4-tab Daylight Focus navigation dock.
+/// Clean flat pure-white 4-tab SDES bottom navigation bar (zero floating dock clutter).
 class SDESBottomNav extends StatelessWidget {
   final int currentIndex;
   final Function(int) onTap;
@@ -485,73 +489,62 @@ class SDESBottomNav extends StatelessWidget {
   const SDESBottomNav({super.key, required this.currentIndex, required this.onTap});
 
   static const _items = [
-    (icon: Icons.wb_sunny_rounded, label: 'Today'),
+    (icon: Icons.home_rounded, label: 'Home'),
     (icon: Icons.calendar_month_rounded, label: 'Schedule'),
     (icon: Icons.shield_rounded, label: 'Shield'),
-    (icon: Icons.sync_rounded, label: 'Sync'),
+    (icon: Icons.more_horiz_rounded, label: 'More'),
   ];
 
   @override
   Widget build(BuildContext context) {
     final bottomPad = MediaQuery.of(context).padding.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(18, 0, 18, math.max(12, bottomPad + 6)),
-      child: Container(
-        height: 68,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: SDESColors.cardBorder, width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF0F172A).withOpacity(0.10),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: List.generate(_items.length, (i) {
-            final item = _items[i];
-            final isActive = i == currentIndex;
-            return Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onTap(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    color: isActive ? SDESColors.ink : Colors.transparent,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        item.icon,
-                        size: 20,
-                        color: isActive ? Colors.white : SDESColors.textMuted,
+    return Container(
+      padding: EdgeInsets.fromLTRB(8, 8, 8, math.max(10, bottomPad)),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: const Border(top: BorderSide(color: SDESColors.cardBorder, width: 1)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withOpacity(0.05),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: List.generate(_items.length, (i) {
+          final item = _items[i];
+          final isActive = i == currentIndex;
+          return Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onTap(i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      item.icon,
+                      size: 24,
+                      color: isActive ? SDESColors.violet : SDESColors.textMuted,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.label,
+                      style: SDESFonts.body(
+                        size: 11,
+                        weight: isActive ? FontWeight.w800 : FontWeight.w600,
+                        color: isActive ? SDESColors.violet : SDESColors.textMuted,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        item.label,
-                        style: SDESFonts.body(
-                          size: 10.5,
-                          weight: isActive ? FontWeight.w700 : FontWeight.w600,
-                          color: isActive ? Colors.white : SDESColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            );
-          }),
-        ),
+            ),
+          );
+        }),
       ),
     );
   }

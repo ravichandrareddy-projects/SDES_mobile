@@ -28,18 +28,89 @@ class MainActivity: FlutterActivity() {
             when (call.method) {
                 "startBlocking" -> {
                     val apps = call.argument<List<String>>("apps") ?: listOf()
-                    BlockerService.engage(this, apps)
+                    val title = call.argument<String>("title") ?: "Focus Session"
+                    val blockAll = call.argument<Boolean>("blockAll") ?: false
+                    val allowedApps = call.argument<List<String>>("allowedApps") ?: listOf()
+                    BlockerService.engage(this, apps, blockAll = blockAll, allowed = allowedApps)
+                    try {
+                        ScheduleForegroundService.start(
+                            this,
+                            "active_focus",
+                            title,
+                            ArrayList(apps),
+                            alwaysOnly = false,
+                            blockAll = blockAll,
+                            allowedApps = ArrayList(allowedApps)
+                        )
+                    } catch (e: Exception) {
+                        android.util.Log.e("MainActivity", "ScheduleForegroundService.start failed", e)
+                    }
+                    result.success(
+                        mapOf(
+                            "engaged" to true,
+                            "accessibilityEnabled" to isAccessibilityServiceEnabled(this, BlockerService::class.java),
+                            "overlayEnabled" to canDrawOverlays(),
+                            "serviceRunning" to BlockerService.isServiceRunning,
+                            "blockedCount" to BlockerService.blockedPackages.size,
+                            "blockAll" to blockAll
+                        )
+                    )
+                }
+                "updateAlwaysBlocked" -> {
+                    val apps = call.argument<List<String>>("apps") ?: listOf()
+                    BlockerService.updateAlwaysBlocked(this, apps)
+                    if (apps.isNotEmpty()) {
+                        try {
+                            ScheduleForegroundService.start(
+                                this,
+                                "always_guard",
+                                "Always-On Shield",
+                                ArrayList(apps),
+                                alwaysOnly = true
+                            )
+                        } catch (e: Exception) {
+                        android.util.Log.e("MainActivity", "ScheduleForegroundService.start failed", e)
+                    }
+                    } else if (!BlockerService.isBlockingActive) {
+                        ScheduleForegroundService.stop(this)
+                    }
                     result.success(true)
                 }
                 "stopBlocking" -> {
                     BlockerService.disengage(this)
-                    // Also stop the foreground service if it's running
-                    ScheduleForegroundService.stop(this)
+                    if (BlockerService.alwaysBlockedPackages.isEmpty()) {
+                        ScheduleForegroundService.stop(this)
+                    } else {
+                        try {
+                            ScheduleForegroundService.start(
+                                this,
+                                "always_guard",
+                                "Always-On Shield",
+                                ArrayList(BlockerService.alwaysBlockedPackages.toList()),
+                                alwaysOnly = true
+                            )
+                        } catch (e: Exception) {
+                        android.util.Log.e("MainActivity", "ScheduleForegroundService.start failed", e)
+                    }
+                    }
                     result.success(true)
                 }
                 "checkPermission" -> {
                     val isEnabled = isAccessibilityServiceEnabled(this, BlockerService::class.java)
                     result.success(isEnabled)
+                }
+                "getShieldDiagnostics" -> {
+                    result.success(
+                        mapOf(
+                            "accessibilityEnabled" to isAccessibilityServiceEnabled(this, BlockerService::class.java),
+                            "overlayEnabled" to canDrawOverlays(),
+                            "serviceRunning" to BlockerService.isServiceRunning,
+                            "blockingActive" to BlockerService.isBlockingActive,
+                            "blockedCount" to BlockerService.blockedPackages.size,
+                            "alwaysBlockedCount" to BlockerService.alwaysBlockedPackages.size,
+                            "attempts" to BlockerService.getBlockedAttempts(this)
+                        )
+                    )
                 }
                 "openSettings" -> {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -71,7 +142,9 @@ class MainActivity: FlutterActivity() {
                     val requestId = call.argument<String>("requestId") ?: "default"
                     val title = call.argument<String>("title") ?: "Focus session"
                     val apps = call.argument<List<String>>("apps") ?: listOf()
-                    scheduleAlarm(timeMs, requestId, title, apps)
+                    val blockAllArg = call.argument<Boolean>("blockAll") ?: false
+                    val allowedArg = call.argument<List<String>>("allowedApps") ?: listOf()
+                    scheduleAlarm(timeMs, requestId, title, apps, blockAllArg, allowedArg)
                     result.success(true)
                 }
                 "cancelAlarm" -> {
@@ -216,11 +289,19 @@ class MainActivity: FlutterActivity() {
         }
     }
 
-    private fun alarmIntent(requestId: String, title: String, apps: List<String>): Intent {
+    private fun alarmIntent(
+        requestId: String,
+        title: String,
+        apps: List<String>,
+        blockAll: Boolean = false,
+        allowed: List<String> = listOf()
+    ): Intent {
         return Intent(this, ScheduleReceiver::class.java).apply {
             putExtra("block_id", requestId)
             putExtra("block_title", title)
             putStringArrayListExtra("block_apps", ArrayList(apps))
+            putExtra("block_all", blockAll)
+            putStringArrayListExtra("allowed_apps", ArrayList(allowed))
         }
     }
 
@@ -232,12 +313,19 @@ class MainActivity: FlutterActivity() {
         }
     }
 
-    private fun scheduleAlarm(timeMs: Long, requestId: String, title: String, apps: List<String>) {
+    private fun scheduleAlarm(
+        timeMs: Long,
+        requestId: String,
+        title: String,
+        apps: List<String>,
+        blockAll: Boolean = false,
+        allowed: List<String> = listOf()
+    ) {
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
         // Unique requestCode per block: old code used 0 for everything, so
         // multiple sessions overwrote each other and only one ever fired.
         val pendingIntent = PendingIntent.getBroadcast(
-            this, requestId.hashCode(), alarmIntent(requestId, title, apps), pendingFlags()
+            this, requestId.hashCode(), alarmIntent(requestId, title, apps, blockAll, allowed), pendingFlags()
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeMs, pendingIntent)

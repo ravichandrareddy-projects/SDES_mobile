@@ -55,9 +55,12 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
     final mobileApps = settings.installedApps
         .map((a) => '${a.name} (${a.packageName})')
         .toList();
-    final desktopApps = appState.desktopInstalledApps.isNotEmpty
-        ? appState.desktopInstalledApps
-        : cloud.cloudDesktopApps;
+    final mobileOnly = settings.isMobileOnly;
+    final desktopApps = mobileOnly
+        ? const <String>[]
+        : (appState.desktopInstalledApps.isNotEmpty
+            ? appState.desktopInstalledApps
+            : cloud.cloudDesktopApps);
     return AiScheduleBridge.buildMasterPrompt(
       llmName: _selectedLlm.name,
       selectedTopics: _selectedTopics.toList(),
@@ -65,6 +68,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
       customNote: _noteCtrl.text,
       desktopApps: desktopApps,
       mobileApps: mobileApps,
+      mobileOnly: mobileOnly,
     );
   }
 
@@ -155,6 +159,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
           tasks: b.subtasks.isEmpty ? [b.taskName] : b.subtasks,
           blockedApps: isBreak ? const [] : defaultBlocked,
           allowedApps: b.allowedApps,
+          mobileAllowedApps: b.isLaptopStrict ? const [] : b.mobileAllowedApps,
           allowedWebsites: b.allowedWebsites,
           allowedFiles: b.allowedFiles,
         ));
@@ -202,7 +207,9 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
     final settings = context.watch<SettingsProvider>();
     final cloud = context.watch<CloudAuthProvider>();
     final masterPrompt = _buildPrompt(appState, settings, cloud);
+    final mobileOnly = settings.isMobileOnly;
     final isConnected = appState.isConnected || cloud.isCloudDesktopConnected;
+    final canLaunchLlm = mobileOnly || isConnected;
     final desktopLabel = appState.isConnected
         ? appState.desktopName
         : (cloud.connectedDesktop?.deviceName ?? 'SDES Desktop');
@@ -256,35 +263,39 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
                   children: [
-                    // ── Paired Laptop + Phone Inventory Gate ──────────
+                    // ── Device Mode / Paired Inventory Banner ─────────
                     GlassCard(
                       margin: const EdgeInsets.only(bottom: 16),
                       padding: const EdgeInsets.all(14),
                       borderRadius: 18,
-                      borderColor: isConnected
+                      borderColor: canLaunchLlm
                           ? SDESColors.emerald.withOpacity(0.5)
                           : SDESColors.amber.withOpacity(0.55),
                       child: Row(
                         children: [
                           Icon(
-                            isConnected ? Icons.link_rounded : Icons.phonelink_off_rounded,
-                            color: isConnected ? SDESColors.emerald : SDESColors.amber,
+                            mobileOnly
+                                ? Icons.smartphone_rounded
+                                : (isConnected ? Icons.link_rounded : Icons.phonelink_off_rounded),
+                            color: canLaunchLlm ? SDESColors.emerald : SDESColors.amber,
                             size: 20,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              isConnected
-                                  ? 'Synced with $desktopLabel • $desktopCount Desktop + ${settings.installedApps.length} Mobile apps ready for LLM'
-                                  : 'Connect your Phone & Laptop first (Wi-Fi LAN or Cloud Login) so both installed app lists are sent to the LLM.',
+                              mobileOnly
+                                  ? 'Mobile-Only Mode • ${settings.installedApps.length} phone apps ready for LLM (no laptop required)'
+                                  : (isConnected
+                                      ? 'Synced with $desktopLabel • $desktopCount Desktop + ${settings.installedApps.length} Mobile apps ready for LLM'
+                                      : 'Pair your Laptop first (or switch to Mobile-Only below) so the LLM knows your apps.'),
                               style: SDESFonts.body(
                                 size: 11.5,
                                 weight: FontWeight.w600,
-                                color: isConnected ? SDESColors.emerald : SDESColors.amber,
+                                color: canLaunchLlm ? SDESColors.emerald : SDESColors.amber,
                               ),
                             ),
                           ),
-                          if (!isConnected) ...[
+                          if (!canLaunchLlm) ...[
                             const SizedBox(width: 8),
                             SDESButton(
                               label: 'Pair',
@@ -299,6 +310,24 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                         ],
                       ),
                     ),
+                    if (!canLaunchLlm) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: GestureDetector(
+                          onTap: () => settings.setDeviceScope(useDesktop: false, useExtension: false),
+                          child: Center(
+                            child: Text(
+                              'Laptop not nearby? Tap to switch to Mobile-Only Mode',
+                              style: SDESFonts.body(
+                                size: 12,
+                                weight: FontWeight.w700,
+                                color: SDESColors.violet,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
 
                     // ── STEP 1: Pick LLM Tab ──────────────────────────
                     Text(
@@ -307,7 +336,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
-                      height: 82,
+                      height: 102,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: kExternalLlmOptions.length,
@@ -424,12 +453,12 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                             children: [
                               Expanded(
                                 child: SDESButton(
-                                  label: isConnected
+                                  label: canLaunchLlm
                                       ? 'COPY & OPEN ${_selectedLlm.name.toUpperCase()}'
                                       : 'PAIR LAPTOP FIRST TO UNLOCK',
-                                  icon: isConnected ? Icons.open_in_new_rounded : Icons.link_rounded,
+                                  icon: canLaunchLlm ? Icons.open_in_new_rounded : Icons.link_rounded,
                                   gradient: [_selectedLlm.accent, SDESColors.cyan],
-                                  onTap: isConnected
+                                  onTap: canLaunchLlm
                                       ? () => _copyPromptAndOpen(_selectedLlm, appState, settings, cloud)
                                       : null,
                                 ),
@@ -440,7 +469,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                                 size: 52,
                                 iconColor: SDESColors.cyanLight,
                                 tintColor: SDESColors.cyan,
-                                onTap: isConnected
+                                onTap: canLaunchLlm
                                     ? () async {
                                         await Clipboard.setData(ClipboardData(text: masterPrompt));
                                         if (!mounted) return;

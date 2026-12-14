@@ -14,9 +14,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Headless foreground service (ScheduleForegroundService) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- App usage stats for reports / focus score -->
+    <!-- App usage stats for real-time foreground app blocking (no Restricted Settings needed) -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- Query installed apps for App Shield catalog & labels -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Notifications (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Vibration for alarm / reminder alerts -->
@@ -98,7 +101,11 @@
         <service
             android:name=".ScheduleForegroundService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Real-time focus app blocking shield" />
+        </service>
 
         <!-- ═══════════════════════ BROADCAST RECEIVERS ════════════════════ -->
 

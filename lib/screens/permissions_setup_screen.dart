@@ -3,16 +3,11 @@ import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/system_permissions_provider.dart';
-import '../providers/reminder_provider.dart';
-import '../services/system_permissions.dart';
-import 'main_navigation.dart';
 
-/// Clean, Liquid Glass permissions manager separated into:
-/// - Essential Shield (3 core permissions)
-/// - Advanced Protection (4 optional hardening permissions, collapsible)
+/// Clean 2-Step Shield Permissions screen — requires ONLY Usage Access + Display Over Apps
+/// (zero Android 13–17 "Restricted settings" Accessibility friction!).
 class PermissionsSetupScreen extends StatefulWidget {
-  final bool isStartupGate;
-  const PermissionsSetupScreen({super.key, this.isStartupGate = false});
+  const PermissionsSetupScreen({super.key});
 
   @override
   State<PermissionsSetupScreen> createState() => _PermissionsSetupScreenState();
@@ -20,15 +15,14 @@ class PermissionsSetupScreen extends StatefulWidget {
 
 class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
     with WidgetsBindingObserver {
-  bool _showAdvanced = false;
+  bool _showOptional = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.read<SystemPermissionsProvider>().refresh();
+      if (mounted) context.read<SystemPermissionsProvider>().refresh();
     });
   }
 
@@ -45,219 +39,211 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
     }
   }
 
-  Future<void> _openAndRefresh(Future<void> Function() open) async {
-    await open();
-    await Future.delayed(const Duration(milliseconds: 750));
-    if (!mounted) return;
-    await context.read<SystemPermissionsProvider>().refresh();
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Consumer2<SystemPermissionsProvider, ReminderProvider>(
-      builder: (context, p, reminders, _) {
-        final essentialCount =
-            (p.accessibility ? 1 : 0) + (p.overlay ? 1 : 0) + (reminders.notificationsGranted ? 1 : 0);
+    return Consumer<SystemPermissionsProvider>(
+      builder: (context, p, _) {
         return Scaffold(
           backgroundColor: SDESColors.bg,
           body: CosmicBackground(
-            primaryGlowColor: p.blockingReady ? SDESColors.emerald : SDESColors.violet,
             child: SafeArea(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            if (!widget.isStartupGate) ...[
-                              GlassIconButton(
-                                icon: Icons.arrow_back_ios_new_rounded,
-                                onTap: () => Navigator.pop(context),
-                              ),
-                              const SizedBox(width: 12),
-                            ],
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Shield Permissions',
-                                    style: SDESFonts.display(size: 21, weight: FontWeight.w800),
-                                  ),
-                                  Text(
-                                    '1 tap each — auto-refreshes when you return',
-                                    style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SDESBadge(
-                              text: '$essentialCount/3 CORE',
-                              color: p.blockingReady ? SDESColors.emerald : SDESColors.amber,
-                              fontSize: 9,
-                            ),
-                          ],
+                        GlassIconButton(
+                          icon: Icons.arrow_back_ios_new_rounded,
+                          onTap: () => Navigator.pop(context),
                         ),
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: (essentialCount / 3).clamp(0.0, 1.0),
-                            minHeight: 6,
-                            backgroundColor: Colors.white.withOpacity(0.10),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              p.blockingReady ? SDESColors.emerald : SDESColors.cyanLight,
-                            ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Shield Setup',
+                                style: SDESFonts.display(size: 22, weight: FontWeight.w900),
+                              ),
+                              Text(
+                                'Only 2 quick Android permissions needed to block apps',
+                                style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
+                              ),
+                            ],
                           ),
+                        ),
+                        SDESBadge(
+                          text: p.blockingReady ? 'READY' : '${p.essentialGrantedCount}/2',
+                          color: p.blockingReady ? SDESColors.emerald : SDESColors.amber,
+                          fontSize: 10,
                         ),
                       ],
                     ),
                   ),
+
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 32),
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
                       children: [
-                        Text(
-                          'ESSENTIAL SHIELD (3)',
-                          style: SDESFonts.mono(size: 10, color: SDESColors.cyanLight, letterSpacing: 1.5),
-                        ),
-                        const SizedBox(height: 10),
-                        _permTile(
-                          icon: Icons.accessibility_new_rounded,
-                          color: SDESColors.emerald,
-                          title: 'Accessibility (App Blocking)',
-                          subtitle: 'Detects blocked apps opening and raises the Shield instantly.',
-                          granted: p.accessibility,
-                          loading: p.loading,
-                          onEnable: () => _openAndRefresh(p.openAccessibility),
-                        ),
-                        _permTile(
-                          icon: Icons.layers_rounded,
-                          color: SDESColors.violetLight,
-                          title: 'Display Over Other Apps',
-                          subtitle: 'Draws the curved Shield overlay on top of distracting apps.',
-                          granted: p.overlay,
-                          loading: p.loading,
-                          onEnable: () => _openAndRefresh(p.openOverlay),
-                        ),
-                        _permTile(
-                          icon: Icons.notifications_active_rounded,
-                          color: SDESColors.cyanLight,
-                          title: 'Post Notifications',
-                          subtitle: 'Shows active focus countdowns, reminders, and schedule alerts.',
-                          granted: reminders.notificationsGranted,
-                          loading: false,
-                          onEnable: () async {
-                            final ok = await reminders.requestPostNotifications();
-                            if (!ok) {
-                              await SystemPermissions.openAppSettings();
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Collapsible Advanced Protection
+                        // Status Summary Card
                         GlassCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+                          padding: const EdgeInsets.all(18),
+                          borderColor: (p.blockingReady ? SDESColors.emerald : SDESColors.violet)
+                              .withOpacity(0.35),
                           child: Row(
                             children: [
-                              const Icon(Icons.tune_rounded, size: 18, color: SDESColors.textSecondary),
-                              const SizedBox(width: 12),
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: (p.blockingReady ? SDESColors.emerald : SDESColors.violet)
+                                      .withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Icon(
+                                  p.blockingReady
+                                      ? Icons.verified_user_rounded
+                                      : Icons.shield_outlined,
+                                  color: p.blockingReady ? SDESColors.emerald : SDESColors.violet,
+                                  size: 24,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('Advanced Protection (Optional)',
-                                        style: SDESFonts.body(size: 13, weight: FontWeight.w700)),
                                     Text(
-                                      'Battery unrestricted, exact alarms, usage stats, device admin',
-                                      style: SDESFonts.body(size: 11, color: SDESColors.textMuted),
+                                      p.blockingReady
+                                          ? 'App Blocking is Active & Ready!'
+                                          : 'Turn on 2 quick permissions below',
+                                      style: SDESFonts.display(size: 16, weight: FontWeight.w800),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      p.blockingReady
+                                          ? 'SDES can now detect and lock blocked apps immediately.'
+                                          : 'No restricted settings needed — just Usage Access and Display Over Apps.',
+                                      style: SDESFonts.body(
+                                          size: 12, color: SDESColors.textSecondary, height: 1.35),
                                     ),
                                   ],
                                 ),
                               ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
+                        Text(
+                          'ESSENTIAL (2 REQUIRED)',
+                          style: SDESFonts.mono(
+                            size: 10,
+                            weight: FontWeight.w700,
+                            color: SDESColors.textMuted,
+                            letterSpacing: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _PermTile(
+                          step: '1',
+                          icon: Icons.bar_chart_rounded,
+                          title: 'Usage Access',
+                          subtitle: 'Detects when a blocked app opens on your phone',
+                          granted: p.usage,
+                          onTap: () async {
+                            await p.openUsage();
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        _PermTile(
+                          step: '2',
+                          icon: Icons.layers_rounded,
+                          title: 'Display Over Other Apps',
+                          subtitle: 'Shows the full-screen SDES lock shield instantly',
+                          granted: p.overlay,
+                          onTap: () async {
+                            await p.openOverlay();
+                          },
+                        ),
+
+                        const SizedBox(height: 22),
+
+                        // Collapsible Optional Reliability Boosts
+                        GestureDetector(
+                          onTap: () => setState(() => _showOptional = !_showOptional),
+                          child: Row(
+                            children: [
+                              Text(
+                                'OPTIONAL RELIABILITY BOOSTS',
+                                style: SDESFonts.mono(
+                                  size: 10,
+                                  weight: FontWeight.w700,
+                                  color: SDESColors.textMuted,
+                                  letterSpacing: 1.4,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
                               Icon(
-                                _showAdvanced
+                                _showOptional
                                     ? Icons.keyboard_arrow_up_rounded
                                     : Icons.keyboard_arrow_down_rounded,
+                                size: 18,
                                 color: SDESColors.textMuted,
                               ),
                             ],
                           ),
                         ),
-                        if (_showAdvanced) ...[
+
+                        if (_showOptional) ...[
                           const SizedBox(height: 10),
-                          _permTile(
+                          _PermTile(
+                            step: '+',
                             icon: Icons.battery_charging_full_rounded,
-                            color: SDESColors.amber,
-                            title: 'Battery Unrestricted',
-                            subtitle: 'Keeps background enforcement and alarms alive overnight.',
+                            title: 'Unrestricted Battery',
+                            subtitle: 'Prevents Android from pausing SDES during long blocks',
                             granted: p.battery,
-                            loading: p.loading,
-                            onEnable: () => _openAndRefresh(p.openBattery),
-                            optional: true,
+                            onTap: () => p.openBattery(),
                           ),
-                          _permTile(
+                          const SizedBox(height: 10),
+                          _PermTile(
+                            step: '+',
                             icon: Icons.alarm_rounded,
-                            color: SDESColors.rose,
                             title: 'Exact Alarms',
-                            subtitle: 'Fires scheduled blocks at the exact minute (Android 12+).',
+                            subtitle: 'Auto-starts scheduled focus blocks right on time',
                             granted: p.exactAlarm,
-                            loading: p.loading,
-                            onEnable: () => _openAndRefresh(p.openExactAlarm),
-                            optional: true,
+                            onTap: () => p.openExactAlarm(),
                           ),
-                          _permTile(
-                            icon: Icons.query_stats_rounded,
-                            color: SDESColors.cyanLight,
-                            title: 'Usage Access',
-                            subtitle: 'Measures app time for discipline insights.',
-                            granted: p.usage,
-                            loading: p.loading,
-                            onEnable: () => _openAndRefresh(p.openUsage),
-                            optional: true,
-                          ),
-                          _permTile(
-                            icon: Icons.admin_panel_settings_rounded,
-                            color: SDESColors.violetLight,
-                            title: 'Device Admin',
-                            subtitle: 'Extra anti-bypass protection during hardcore focus.',
-                            granted: p.deviceAdmin,
-                            loading: p.loading,
-                            onEnable: () => _openAndRefresh(p.openDeviceAdmin),
-                            optional: true,
-                          ),
-                          _permTile(
-                            icon: Icons.notifications_off_rounded,
-                            color: SDESColors.textSecondary,
-                            title: 'Notification Access',
-                            subtitle: 'Allows silencing distracting notifications during focus.',
-                            granted: p.notification,
-                            loading: p.loading,
-                            onEnable: () => _openAndRefresh(p.openNotification),
-                            optional: true,
+                          const SizedBox(height: 10),
+                          _PermTile(
+                            step: '+',
+                            icon: Icons.bolt_rounded,
+                            title: 'Accessibility Turbo (Optional)',
+                            subtitle: 'Extra instant home-screen kick layer',
+                            granted: p.accessibility,
+                            onTap: () => p.openAccessibility(),
                           ),
                         ],
-                        const SizedBox(height: 20),
-                        SDESButton(
-                          label: widget.isStartupGate ? 'CONTINUE INTO SDES' : 'DONE',
-                          icon: Icons.check_circle_rounded,
-                          onTap: () {
-                            if (widget.isStartupGate) {
-                              Navigator.of(context).pushReplacement(
-                                MaterialPageRoute(builder: (_) => const MainNavigation()),
-                              );
-                            } else {
-                              Navigator.pop(context);
-                            }
-                          },
-                        ),
                       ],
+                    ),
+                  ),
+
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: SDESButton(
+                        label: p.blockingReady ? 'All Set — Back to Focus' : 'Refresh Status',
+                        onTap: () {
+                          if (p.blockingReady) {
+                            Navigator.pop(context);
+                          } else {
+                            p.refresh();
+                          }
+                        },
+                      ),
                     ),
                   ),
                 ],
@@ -268,81 +254,73 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
       },
     );
   }
+}
 
-  Widget _permTile({
-    required IconData icon,
-    required Color color,
-    required String title,
-    required String subtitle,
-    required bool granted,
-    required bool loading,
-    required VoidCallback onEnable,
-    bool optional = false,
-  }) {
+class _PermTile extends StatelessWidget {
+  final String step;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool granted;
+  final VoidCallback onTap;
+
+  const _PermTile({
+    required this.step,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.granted,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return GlassCard(
-      margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(15),
-      borderColor: granted ? SDESColors.emerald.withOpacity(0.45) : SDESColors.glassRim,
+      borderRadius: 20,
+      borderColor: granted ? SDESColors.emerald.withOpacity(0.4) : SDESColors.cardBorder,
+      onTap: granted ? null : onTap,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.16),
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: color.withOpacity(0.35)),
+              color: (granted ? SDESColors.emerald : SDESColors.violet).withOpacity(0.12),
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, size: 21, color: color),
+            child: Icon(
+              granted ? Icons.check_rounded : icon,
+              color: granted ? SDESColors.emerald : SDESColors.violet,
+              size: 21,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: SDESFonts.body(size: 14, weight: FontWeight.w700),
-                      ),
-                    ),
-                    SDESBadge(
-                      text: granted ? 'GRANTED' : (optional ? 'OPTIONAL' : 'CORE'),
-                      color: granted
-                          ? SDESColors.emerald
-                          : (optional ? SDESColors.textMuted : SDESColors.amber),
-                      fontSize: 8,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(subtitle, style: SDESFonts.body(size: 11, color: SDESColors.textMuted)),
-                const SizedBox(height: 10),
-                if (granted)
-                  Row(
-                    children: [
-                      const Icon(Icons.check_circle_rounded, size: 14, color: SDESColors.emerald),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Enabled and ready',
-                        style: SDESFonts.body(size: 11, color: SDESColors.emerald, weight: FontWeight.w600),
-                      ),
-                    ],
-                  )
-                else
-                  SDESButton(
-                    label: loading ? 'CHECKING...' : 'ENABLE (1-TAP)',
-                    icon: Icons.open_in_new_rounded,
-                    isSmall: true,
-                    gradient: [color, color.withOpacity(0.75)],
-                    onTap: loading ? null : onEnable,
-                  ),
+                Text(title, style: SDESFonts.display(size: 15, weight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: SDESFonts.body(size: 12, color: SDESColors.textMuted)),
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          if (granted)
+            const SDESBadge(text: 'ON', color: SDESColors.emerald, fontSize: 10)
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: SDESColors.ink,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'Allow',
+                style: SDESFonts.body(size: 12, weight: FontWeight.w700, color: Colors.white),
+              ),
+            ),
         ],
       ),
     );

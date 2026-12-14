@@ -9,8 +9,8 @@ class FocusProvider extends ChangeNotifier {
   FocusState _state = FocusState.idle;
   EnforcementLevel _level = EnforcementLevel.strict;
 
-  Duration _totalDuration = const Duration(minutes: 25);
-  Duration _remaining = const Duration(minutes: 25);
+  Duration _totalDuration = Duration.zero;
+  Duration _remaining = Duration.zero;
   Duration _breakDuration = const Duration(minutes: 10);
   Duration _breakRemaining = const Duration(minutes: 10);
 
@@ -57,10 +57,7 @@ class FocusProvider extends ChangeNotifier {
     final h = _remaining.inHours;
     final m = _remaining.inMinutes.remainder(60);
     final s = _remaining.inSeconds.remainder(60);
-    if (h > 0) {
-      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-    }
-    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
   String get breakRemainingFormatted {
@@ -89,7 +86,11 @@ class FocusProvider extends ChangeNotifier {
     startFocusWith();
   }
 
-  void startFocusWith({List<String>? extraApps}) {
+  void startFocusWith({
+    List<String>? extraApps,
+    bool blockAll = false,
+    List<String> allowedApps = const [],
+  }) {
     final merged = <String>{..._blockedApps};
     if (extraApps != null) {
       for (final p in extraApps) {
@@ -99,11 +100,16 @@ class FocusProvider extends ChangeNotifier {
     }
     _blockedApps = merged.toList();
     if (_remaining.inSeconds <= 0) {
-      _remaining = _totalDuration.inSeconds > 0 ? _totalDuration : const Duration(minutes: 25);
+      return;
     }
     _state = FocusState.running;
     _timer?.cancel();
-    _invokeBlocker('startBlocking', {'apps': _blockedApps});
+    _invokeBlocker('startBlocking', {
+      'apps': _blockedApps,
+      'title': _currentTask.isEmpty ? 'Deep Focus' : _currentTask,
+      'blockAll': blockAll,
+      'allowedApps': allowedApps,
+    });
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_remaining.inSeconds > 0) {
         _remaining -= const Duration(seconds: 1);
@@ -123,6 +129,7 @@ class FocusProvider extends ChangeNotifier {
     int? endTimeMs,
     String deviceMode = 'both',
     List<String> blockPackages = const [],
+    List<String> allowedApps = const [],
   }) {
     if (isActive) {
       final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -146,7 +153,11 @@ class FocusProvider extends ChangeNotifier {
       if (!sameDesktopSession) {
         _totalDuration = Duration(seconds: remainingSecs);
         _remaining = Duration(seconds: remainingSecs);
-        startFocusWith(extraApps: blockPackages);
+        startFocusWith(
+          extraApps: blockPackages,
+          blockAll: true,
+          allowedApps: deviceMode == 'laptop_strict' ? const [] : allowedApps,
+        );
       } else {
         // Gently resync drift > 15s
         if ((_remaining.inSeconds - remainingSecs).abs() > 15) {
@@ -222,6 +233,24 @@ class FocusProvider extends ChangeNotifier {
   void setEnforcementLevel(EnforcementLevel level) {
     _level = level;
     notifyListeners();
+  }
+
+  void setQuickSession({String? task, Duration? duration}) {
+    if (task != null) _currentTask = task.trim();
+    if (duration != null && _state != FocusState.running) {
+      _totalDuration = duration;
+      _remaining = duration;
+    }
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> getShieldDiagnostics() async {
+    try {
+      final res = await _blockerChannel.invokeMapMethod<String, dynamic>('getShieldDiagnostics');
+      return res ?? const {};
+    } catch (_) {
+      return const {};
+    }
   }
 
   void setTask(String task, String slot, Duration duration, {String deviceMode = 'both'}) {
