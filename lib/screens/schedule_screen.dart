@@ -5,6 +5,7 @@ import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/schedule_provider.dart';
 import '../providers/settings_provider.dart';
+import '../providers/tutorial_provider.dart';
 import 'app_restrictions_screen.dart';
 import 'schedule_detail_screen.dart';
 import 'ai_schedule_bridge_sheet.dart';
@@ -69,6 +70,7 @@ class ScheduleScreen extends StatelessWidget {
       builder: (context, schedule, settings, _) {
         final blocks = schedule.blocks;
         final blockedCount = settings.activeBlockedPackages.length;
+        final tutorial = context.read<TutorialProvider>();
 
         return Scaffold(
           backgroundColor: SDESColors.bg,
@@ -119,6 +121,7 @@ class ScheduleScreen extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     child: GlassCard(
+                      key: tutorial.keyFor('schedule_rules_card'),
                       padding: const EdgeInsets.all(18),
                       borderRadius: 26,
                       elevation: 12,
@@ -271,6 +274,7 @@ class ScheduleScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   child: GlassCard(
+                    key: tutorial.keyFor('schedule_templates_card'),
                     padding: const EdgeInsets.all(18),
                     borderRadius: 24,
                     child: Column(
@@ -331,6 +335,7 @@ class ScheduleScreen extends StatelessWidget {
                                         blockedApps: settings.activeBlockedPackages,
                                       ),
                                     );
+                                    tutorial.notifyAction('added_quick_template');
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(content: Text('Added "${idea.title}" to Today!')),
                                     );

@@ -12,6 +12,7 @@ import 'providers/reminder_provider.dart';
 import 'providers/system_permissions_provider.dart';
 import 'providers/device_admin_provider.dart';
 import 'providers/cloud_auth_provider.dart';
+import 'providers/tutorial_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -58,6 +59,9 @@ void main() async {
   );
   await cloudAuthProvider.init();
 
+  final tutorialProvider = TutorialProvider();
+  await tutorialProvider.init();
+
   runApp(
     MultiProvider(
       providers: [
@@ -71,6 +75,7 @@ void main() async {
         ChangeNotifierProvider.value(value: systemPermissions),
         ChangeNotifierProvider(create: (_) => DeviceAdminProvider()),
         ChangeNotifierProvider.value(value: cloudAuthProvider),
+        ChangeNotifierProvider.value(value: tutorialProvider),
       ],
       child: const SDESApp(),
     ),

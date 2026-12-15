@@ -10,6 +10,8 @@ import '../providers/focus_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/reminder_provider.dart';
 import '../providers/system_permissions_provider.dart';
+import '../providers/tutorial_provider.dart';
+import '../widgets/spotlight_tutorial_overlay.dart';
 import 'today_screen.dart';
 import 'schedule_screen.dart';
 import 'app_restrictions_screen.dart';
@@ -47,6 +49,12 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
       _wireDesktopSync();
       _handleNativeAutoStart();
       context.read<SystemPermissionsProvider>().refresh();
+
+      final tutorial = context.read<TutorialProvider>();
+      tutorial.attachTabSwitcher((idx) {
+        if (mounted) setState(() => _currentIndex = idx);
+      });
+      tutorial.maybeStartWelcomeOnFirstLaunch();
 
       _autoStartTicker?.cancel();
       _autoStartTicker = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -112,6 +120,9 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     _autoStartTicker?.cancel();
     _initialAutoStartTimer?.cancel();
+    try {
+      context.read<TutorialProvider>().attachTabSwitcher(null);
+    } catch (_) {}
     super.dispose();
   }
 
@@ -227,16 +238,24 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: SDESColors.bg,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
-      ),
-      bottomNavigationBar: SDESBottomNav(
-        currentIndex: _currentIndex,
-        onTap: (i) => setState(() => _currentIndex = i),
-      ),
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: SDESColors.bg,
+          body: IndexedStack(
+            index: _currentIndex,
+            children: _screens,
+          ),
+          bottomNavigationBar: SDESBottomNav(
+            currentIndex: _currentIndex,
+            onTap: (i) {
+              setState(() => _currentIndex = i);
+              context.read<TutorialProvider>().onTabChanged(i);
+            },
+          ),
+        ),
+        const SpotlightTutorialOverlay(),
+      ],
     );
   }
 }

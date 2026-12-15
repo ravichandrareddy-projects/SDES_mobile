@@ -13,6 +13,7 @@ import 'package:sdes_companion/providers/reminder_provider.dart';
 import 'package:sdes_companion/providers/system_permissions_provider.dart';
 import 'package:sdes_companion/providers/device_admin_provider.dart';
 import 'package:sdes_companion/providers/cloud_auth_provider.dart';
+import 'package:sdes_companion/providers/tutorial_provider.dart';
 import 'package:sdes_companion/screens/today_screen.dart';
 import 'package:sdes_companion/screens/schedule_screen.dart';
 import 'package:sdes_companion/screens/app_restrictions_screen.dart';
@@ -37,6 +38,7 @@ Widget _wrap(Widget child) {
       ChangeNotifierProvider(create: (_) => SystemPermissionsProvider()),
       ChangeNotifierProvider(create: (_) => DeviceAdminProvider()),
       ChangeNotifierProvider(create: (_) => CloudAuthProvider()),
+      ChangeNotifierProvider(create: (_) => TutorialProvider()),
     ],
     child: MaterialApp(
       theme: SDESTheme.lightTheme,

@@ -4,6 +4,7 @@ import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/settings_provider.dart';
 import '../providers/system_permissions_provider.dart';
+import '../providers/tutorial_provider.dart';
 import 'app_picker_screen.dart';
 import 'permissions_setup_screen.dart';
 
@@ -74,6 +75,7 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
             .toList();
         final blockedCount = settings.activeBlockedPackages.length;
         final alwaysCount = settings.alwaysBlockedPackages.length;
+        final tutorial = context.read<TutorialProvider>();
 
         final canPop = Navigator.of(context).canPop();
         return Scaffold(
@@ -124,6 +126,7 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
                       ),
                       const SizedBox(height: 10),
                       GlassCard(
+                        key: tutorial.keyFor('shield_permissions_card'),
                         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
                         borderRadius: 16,
                         borderColor: perms.blockingReady
@@ -167,6 +170,7 @@ class _AppRestrictionsScreenState extends State<AppRestrictionsScreen> {
                       ),
                       const SizedBox(height: 10),
                       GlassCard(
+                        key: tutorial.keyFor('shield_strict_card'),
                         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                         borderRadius: 16,
                         borderColor: settings.blockAllDuringFocus

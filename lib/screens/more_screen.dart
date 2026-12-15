@@ -6,6 +6,9 @@ import '../providers/app_state.dart';
 import '../providers/cloud_auth_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/system_permissions_provider.dart';
+import '../providers/tutorial_provider.dart';
+import '../tutorials/mobile_tutorials.dart';
+import '../widgets/tutorial_hub_sheet.dart';
 import 'reminders_screen.dart';
 import 'alarm_config_screen.dart';
 import 'notification_style_screen.dart';
@@ -29,6 +32,7 @@ class MoreScreen extends StatelessWidget {
       builder: (context, settings, app, cloud, perms, _) {
         final isMobileOnly = settings.isMobileOnly;
         final desktopConnected = app.isConnected || cloud.isCloudDesktopConnected;
+        final tutorial = context.watch<TutorialProvider>();
 
         return Scaffold(
           backgroundColor: SDESColors.bg,
@@ -70,6 +74,7 @@ class MoreScreen extends StatelessWidget {
                       // ── Device Ecosystem Card (Upgrade to Desktop or Manage Sync) ──
                       if (isMobileOnly) ...[
                         GlassCard(
+                          key: tutorial.keyFor('more_ecosystem_card'),
                           margin: const EdgeInsets.only(bottom: 16),
                           padding: const EdgeInsets.all(18),
                           borderRadius: 22,
@@ -136,6 +141,7 @@ class MoreScreen extends StatelessWidget {
                       ] else ...[
                         const _SectionHeader(title: 'CONNECTED ECOSYSTEM'),
                         _MenuTile(
+                          key: tutorial.keyFor('more_ecosystem_card'),
                           icon: Icons.devices_rounded,
                           label: 'Desktop Sync & Cloud Login',
                           subtitle: app.isConnected
@@ -219,6 +225,7 @@ class MoreScreen extends StatelessWidget {
 
                       const _SectionHeader(title: 'ALERTS & RECOVERY'),
                       _MenuTile(
+                        key: tutorial.keyFor('more_alerts_section'),
                         icon: Icons.notifications_active_rounded,
                         label: 'Reminders',
                         subtitle: 'Manage scheduled reminders & presets',
@@ -255,6 +262,15 @@ class MoreScreen extends StatelessWidget {
                         subtitle: 'Profile, focus timers, enforcement & feedback',
                         color: SDESColors.textSecondary,
                         onTap: () => _push(context, const SettingsScreen()),
+                      ),
+                      _MenuTile(
+                        key: tutorial.keyFor('more_tutorials_tile'),
+                        icon: Icons.explore_rounded,
+                        label: 'Guided Tutorials & Tours',
+                        subtitle: 'Interactive spotlight walkthroughs & feature tips',
+                        color: SDESColors.cyan,
+                        trailingBadge: '${tutorial.completedFlows.length}/${kMobileTutorialFlows.length}',
+                        onTap: () => TutorialHubSheet.open(context),
                       ),
                       _MenuTile(
                         icon: Icons.tune_rounded,
@@ -314,6 +330,7 @@ class _MenuTile extends StatelessWidget {
   final VoidCallback onTap;
 
   const _MenuTile({
+    super.key,
     required this.icon,
     required this.label,
     required this.subtitle,

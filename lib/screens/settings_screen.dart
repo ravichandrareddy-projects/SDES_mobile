@@ -30,15 +30,15 @@ class SettingsScreen extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
             decoration: BoxDecoration(
-              color: const Color(0xEB0E162B),
+              color: Colors.white,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-              border: Border.all(color: SDESColors.glassRim),
+              border: Border.all(color: SDESColors.cardBorder),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: SDESFonts.display(size: 18, weight: FontWeight.w700)),
+                Text(title, style: SDESFonts.display(size: 18, weight: FontWeight.w800, color: SDESColors.ink)),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
@@ -47,7 +47,7 @@ class SettingsScreen extends StatelessWidget {
                     return GlassChip(
                       label: '$m min',
                       selected: m == current,
-                      accent: SDESColors.cyanLight,
+                      accent: SDESColors.violet,
                       onTap: () {
                         onPicked(m);
                         Navigator.pop(ctx);
@@ -79,15 +79,15 @@ class SettingsScreen extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
             decoration: BoxDecoration(
-              color: const Color(0xEB0E162B),
+              color: Colors.white,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-              border: Border.all(color: SDESColors.glassRim),
+              border: Border.all(color: SDESColors.cardBorder),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Enforcement Level', style: SDESFonts.display(size: 18, weight: FontWeight.w700)),
+                Text('Enforcement Level', style: SDESFonts.display(size: 18, weight: FontWeight.w800, color: SDESColors.ink)),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,

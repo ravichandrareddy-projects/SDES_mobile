@@ -9,6 +9,8 @@ import '../providers/user_profile_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/system_permissions_provider.dart';
+import '../providers/tutorial_provider.dart';
+import '../widgets/tutorial_hub_sheet.dart';
 import 'app_restrictions_screen.dart';
 import 'schedule_detail_screen.dart';
 import 'connection_center_screen.dart';
@@ -121,6 +123,7 @@ class _TodayScreenState extends State<TodayScreen> {
         final upcoming = schedule.blocks.where((b) => !b.isCompleted).toList();
         final now = DateTime.now();
         final dayRibbon = List.generate(5, (i) => now.subtract(Duration(days: 2 - i)));
+        final tutorial = context.read<TutorialProvider>();
 
         return Scaffold(
           backgroundColor: SDESColors.bg,
@@ -150,58 +153,89 @@ class _TodayScreenState extends State<TodayScreen> {
                     children: [
                       Row(
                         children: [
-                          GestureDetector(
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => settings.isMobileOnly
-                                    ? const PermissionsSetupScreen()
-                                    : const ConnectionCenterScreen(),
-                              ),
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.16),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: Colors.white.withOpacity(0.24)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    settings.isMobileOnly
-                                        ? Icons.smartphone_rounded
-                                        : Icons.devices_rounded,
-                                    color: Colors.white,
-                                    size: 14,
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: GestureDetector(
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => settings.isMobileOnly
+                                        ? const PermissionsSetupScreen()
+                                        : const ConnectionCenterScreen(),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    settings.isMobileOnly
-                                        ? 'Mobile Only'
-                                        : (app.isConnected ? 'Desktop Synced' : 'Pair Laptop'),
-                                    style: SDESFonts.body(
-                                      size: 11.5,
-                                      weight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
+                                ),
+                                child: Container(
+                                  key: tutorial.keyFor('today_mode_pill'),
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.16),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: Colors.white.withOpacity(0.24)),
                                   ),
-                                ],
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        settings.isMobileOnly
+                                            ? Icons.smartphone_rounded
+                                            : Icons.devices_rounded,
+                                        color: Colors.white,
+                                        size: 14,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          settings.isMobileOnly
+                                              ? 'Mobile Only'
+                                              : (app.isConnected ? 'Desktop Synced' : 'Pair Laptop'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: SDESFonts.body(
+                                            size: 11.5,
+                                            weight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 6),
                           _HeaderStatPill(
                             icon: Icons.local_fire_department_rounded,
                             iconColor: const Color(0xFFEA580C),
                             text: '${app.streak}d',
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           _HeaderStatPill(
                             icon: Icons.bolt_rounded,
                             iconColor: const Color(0xFF5B21B6),
                             text: '${app.disciplineScore}%',
+                          ),
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: () => TutorialHubSheet.open(context),
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.18),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white.withOpacity(0.28)),
+                              ),
+                              child: const Tooltip(
+                                message: 'Guided Tutorials',
+                                child: Icon(
+                                  Icons.help_outline_rounded,
+                                  size: 17,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -261,6 +295,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     child: GlassCard(
+                      key: tutorial.keyFor('today_timer_card'),
                       padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
                       borderRadius: 28,
                       elevation: 14,
@@ -474,9 +509,13 @@ class _TodayScreenState extends State<TodayScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   child: GlassCard(
+                    key: tutorial.keyFor('today_ai_card'),
                     padding: const EdgeInsets.all(16),
                     borderRadius: 22,
-                    onTap: () => AiScheduleBridgeSheet.open(context),
+                    onTap: () {
+                      tutorial.notifyAction('opened_ai_sheet');
+                      AiScheduleBridgeSheet.open(context);
+                    },
                     child: Row(
                       children: [
                         Container(
