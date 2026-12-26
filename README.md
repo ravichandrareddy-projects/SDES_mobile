@@ -1,16 +1,31 @@
-# sdes_companion
+# SDES Mobile
 
-A new Flutter project.
+SDES runs one-time focus schedules and keeps the last 30 session reports on this device. The timer uses the saved start and end timestamps. If you create a session already in progress, scoring starts when you save it. If both times have passed, a newly scheduled session starts tomorrow. An earlier end time means the next day.
 
-## Getting Started
+## Focus controls
 
-This project is a starting point for a Flutter application.
+- **Start now** moves an upcoming session to the present. It keeps its original duration and cancels the previous start. Starting during an active window keeps the original end.
+- **Pause** and **Break** release session restrictions. Resume keeps the scheduled end time. **Stop** ends all currently overlapping focus sessions so another active schedule cannot immediately reapply the shield. Later sessions remain scheduled.
+- **App Shield** supplies the default selection. A session-specific selection overrides that default. On Android, a closed padlock means an explicit always-on rule, independent of timers. In strict mode checked apps are blocked and unchecked apps are exceptions. Home, phone controls, Android settings and SDES are exempt.
+- **View reports** shows the session status, focused time, and a score from 0 to 100. The score is the percentage of planned time the timer was active, rounded down. Breaks and time after an early stop earn no credit. The score measures the timer only. Android also counts shield appearances. Enable **Read scores aloud in SDES** in Settings for foreground announcements.
 
-A few resources to get you started if this is your first Flutter project:
+## Android
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Use Flutter 3.50.4, Android SDK 36 and a compatible JDK. Run `flutter pub get`, `flutter test`, then `flutter build apk --release`. The repository uses the local debug signing key for sideload testing. Set up release signing before store distribution. The native unit tests run with `./gradlew :app:testReleaseUnitTest` inside android after Flutter initializes the wrapper.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Grant Usage Access and Display over other apps. Allow notifications and Alarms & reminders for scheduled starts. When exact alarms are disabled Android can delay delivery. Force-stopping SDES in system settings prevents background work until reopened.
+
+## iOS
+
+Use a Mac with Xcode, CocoaPods and Flutter 3.50.4. Run `flutter pub get` then `flutter build ios --release --no-codesign` to check compilation. The manual GitHub Actions workflow also checks that FocusMonitor.appex is embedded.
+
+For a device build, open ios/Runner.xcworkspace. Configure the same Apple team on Runner and FocusMonitor, with unique bundle identifiers, Family Controls, and the shared App Group in Focus.entitlements and Runner/FocusPlan.swift. The supplied group is group.com.sdes.focus.sdesCompanion. Archive with the appropriate provisioning profiles. Distribution requires [Apple approval for Family Controls](https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement) for the app and monitor.
+
+iOS 16+ uses Apple's private picker and Screen Time shield. It does not use the Android overlay, expose Android-style per-launch counts or enumerate installed packages. [Device Activity monitoring requires at least 15 minutes](https://developer.apple.com/documentation/deviceactivity/deviceactivitycenter/monitoringerror/intervaltooshort). Choose apps in Screen Time setup before scheduling.
+
+## Device checks
+
+1. Choose one distracting app and leave another unchecked. Schedule a start a few minutes ahead and lock the phone. Confirm a start notification, selected-only blocking, and access to the launcher.
+2. Stop early and reopen both apps. Confirm immediate release and a stopped report. Close and reopen SDES while the original time window is still active. The stopped session should stay stopped.
+3. Let a second session expire in the background with the shield showing. Confirm that it disappears, a completion alert appears, and the report survives relaunch.
+4. Repeat after editing and deleting an upcoming session, pausing and resuming, setting an always-on rule on Android, and scheduling across midnight.

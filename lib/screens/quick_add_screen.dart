@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/schedule_provider.dart';
-import '../providers/settings_provider.dart';
 import 'ai_schedule_bridge_sheet.dart';
 
 class QuickAddScreen extends StatefulWidget {
@@ -17,7 +16,7 @@ class QuickAddScreen extends StatefulWidget {
 class _QuickAddScreenState extends State<QuickAddScreen> {
   String _category = 'Coding';
   int _durationMinutes = 60;
-  String _deviceMode = 'laptop_strict';
+  String _deviceMode = 'both';
   final _ctrl = TextEditingController();
 
   @override
@@ -38,20 +37,20 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
     final now = DateTime.now();
     final end = now.add(Duration(minutes: _durationMinutes));
     final fmt = DateFormat('h:mm a');
-    final settings = context.read<SettingsProvider>();
 
     await context.read<ScheduleProvider>().addBlock(ScheduleBlock(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: title,
-      category: _category,
-      startTime: fmt.format(now),
-      endTime: fmt.format(end),
-      color: _category == 'Break' ? 'amber' : 'cyan',
-      blockType: _category == 'Break' ? 'break' : 'focus',
-      source: 'local',
-      deviceMode: _deviceMode,
-      blockedApps: _category == 'Break' ? const [] : settings.activeBlockedPackages,
-    ));
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: title,
+          category: _category,
+          startTime: fmt.format(now),
+          endTime: fmt.format(end),
+          color: _category == 'Break' ? 'amber' : 'cyan',
+          blockType: _category == 'Break' ? 'break' : 'focus',
+          source: 'local',
+          deviceMode: _deviceMode,
+        )
+          ..start = now
+          ..end = end);
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

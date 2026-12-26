@@ -4,7 +4,6 @@ import '../services/system_permissions.dart';
 class SystemPermissionsProvider extends ChangeNotifier {
   bool notification = false;
   bool overlay = false;
-  bool accessibility = false;
   bool deviceAdmin = false;
   bool battery = false;
   bool exactAlarm = false;
@@ -13,7 +12,7 @@ class SystemPermissionsProvider extends ChangeNotifier {
 
   /// Core 2 unrestricted Android permissions required for instant app blocking
   /// (Usage Access + Display Over Other Apps — zero Android 13–17 Restricted Settings wall!).
-  bool get blockingReady => overlay && (usage || accessibility);
+  bool get blockingReady => overlay && usage;
 
   /// Backwards-compatible alias.
   bool get coreReady => blockingReady;
@@ -22,7 +21,6 @@ class SystemPermissionsProvider extends ChangeNotifier {
   int get essentialTotalCount => 2;
 
   int get grantedCount => [
-        accessibility,
         overlay,
         battery,
         exactAlarm,
@@ -30,7 +28,7 @@ class SystemPermissionsProvider extends ChangeNotifier {
         notification,
         deviceAdmin,
       ].where((e) => e).length;
-  int get totalCount => 7;
+  int get totalCount => 6;
 
   double get progress => grantedCount / totalCount;
 
@@ -41,7 +39,6 @@ class SystemPermissionsProvider extends ChangeNotifier {
       final m = await SystemPermissions.checkAll();
       notification = m['notification'] ?? false;
       overlay = m['overlay'] ?? false;
-      accessibility = m['accessibility'] ?? false;
       deviceAdmin = m['deviceAdmin'] ?? false;
       battery = m['battery'] ?? false;
       exactAlarm = m['exactAlarm'] ?? false;
@@ -53,7 +50,6 @@ class SystemPermissionsProvider extends ChangeNotifier {
 
   Future<void> openNotification() async => SystemPermissions.openNotificationAccess();
   Future<void> openOverlay() async => SystemPermissions.openOverlay();
-  Future<void> openAccessibility() async => SystemPermissions.openAccessibility();
   Future<void> openDeviceAdmin() async => SystemPermissions.requestDeviceAdmin();
   Future<void> openBattery() async => SystemPermissions.openBatteryOptimization();
   Future<void> openExactAlarm() async => SystemPermissions.openExactAlarm();

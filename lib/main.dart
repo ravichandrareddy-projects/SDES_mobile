@@ -36,10 +36,16 @@ void main() async {
   await userProfile.load();
 
   final scheduleProvider = ScheduleProvider();
-  await scheduleProvider.init();
+  await scheduleProvider.init(settings: settingsProvider);
 
   final alarmProvider = AlarmProvider();
   await alarmProvider.init();
+  scheduleProvider.onReport = (report) {
+    if (settingsProvider.speakResults &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      alarmProvider.speakResult(report.status, report.score);
+    }
+  };
 
   final reminderProvider = ReminderProvider();
   await reminderProvider.init();
@@ -49,12 +55,13 @@ void main() async {
     await systemPermissions.refresh();
   } catch (_) {}
 
-  final focusProvider = FocusProvider();
+  final focusProvider = FocusProvider()
+    ..onCompleted = appState.completedSession
+    ..bind(scheduleProvider);
   final cloudAuthProvider = CloudAuthProvider();
   cloudAuthProvider.bindLocalDataSources(
-    downloadedAppsGetter: () => settingsProvider.installedApps
-        .map((a) => {'name': a.name, 'packageName': a.packageName})
-        .toList(),
+    downloadedAppsGetter: () =>
+        settingsProvider.installedApps.map((a) => {'name': a.name, 'packageName': a.packageName}).toList(),
     blockingActiveGetter: () => focusProvider.state == FocusState.running,
   );
   await cloudAuthProvider.init();

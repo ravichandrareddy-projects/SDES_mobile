@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:installed_apps/installed_apps.dart';
-import 'package:installed_apps/app_info.dart';
+import 'package:provider/provider.dart';
+import '../providers/settings_provider.dart';
 import '../theme/sdes_theme.dart';
-import '../widgets/shared_widgets.dart';
 
 class AppPickerScreen extends StatefulWidget {
   final List<String> initialSelected;
@@ -13,18 +12,58 @@ class AppPickerScreen extends StatefulWidget {
 }
 
 class _AppPickerScreenState extends State<AppPickerScreen> {
-  List<AppInfo> _apps = [];
-  List<AppInfo> _filtered = [];
-  final Set<String> _selected = {};
-  bool _loading = true;
-  final TextEditingController _search = TextEditingController();
+  late final Set<String> selected = widget.initialSelected.toSet();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      appBar: AppBar(
+        title: const Text('Apps to block'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, selected.toList()),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+      body: SafeArea(
+          child: Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+              child: AppChoices(
+                selected: (app) => selected.contains(app.packageName),
+                onChange: (packages, value) => setState(() {
+                  if (value) {
+                    selected.addAll(packages);
+                  } else {
+                    selected.removeAll(packages);
+                  }
+                }),
+              ))),
+    );
+  }
+}
+
+class AppChoices extends StatefulWidget {
+  const AppChoices({super.key, required this.selected, required this.onChange, this.showAlways = false});
+  final bool Function(BlockedApp) selected;
+  final void Function(Iterable<String>, bool) onChange;
+  final bool showAlways;
+
+  @override
+  State<AppChoices> createState() => _AppChoicesState();
+}
+
+class _AppChoicesState extends State<AppChoices> {
+  final _search = TextEditingController();
+  bool _selectedOnly = false;
 
   @override
   void initState() {
     super.initState();
-    _selected.addAll(widget.initialSelected);
-    _loadApps();
-    _search.addListener(_onSearch);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<SettingsProvider>().scanInstalledAppsInBackground();
+    });
   }
 
   @override
@@ -33,222 +72,119 @@ class _AppPickerScreenState extends State<AppPickerScreen> {
     super.dispose();
   }
 
-  Future<void> _loadApps() async {
-    try {
-      final apps = await InstalledApps.getInstalledApps(true, true);
-      apps.sort((a, b) => (a.name).compareTo(b.name));
-      if (mounted) {
-        setState(() {
-          _apps = apps;
-          _filtered = apps;
-          _loading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  void _onSearch() {
-    final q = _search.text.toLowerCase();
-    setState(() {
-      _filtered = _apps
-          .where((a) =>
-              a.name.toLowerCase().contains(q) || a.packageName.toLowerCase().contains(q))
-          .toList();
-    });
-  }
-
-  void _toggle(String packageName) {
-    setState(() {
-      if (_selected.contains(packageName)) {
-        _selected.remove(packageName);
-      } else {
-        _selected.add(packageName);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: SDESColors.bg,
-      body: CosmicBackground(
-        primaryGlowColor: SDESColors.crimson,
-        secondaryGlowColor: SDESColors.violet,
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                child: Row(
-                  children: [
-                    GlassIconButton(
-                      icon: Icons.arrow_back_ios_new_rounded,
-                      onTap: () => Navigator.pop(context, null),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Pick Apps to Block',
-                              style: SDESFonts.display(size: 19, weight: FontWeight.w800)),
-                          Text('${_selected.length} selected',
-                              style: SDESFonts.mono(size: 10, color: SDESColors.crimson)),
-                        ],
-                      ),
-                    ),
-                    SDESButton(
-                      label: 'DONE (${_selected.length})',
-                      icon: Icons.check_rounded,
-                      isSmall: true,
-                      gradient: const [SDESColors.crimson, SDESColors.violet],
-                      onTap: () => Navigator.pop(context, _selected.toList()),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: TextField(
-                  controller: _search,
-                  style: SDESFonts.body(size: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Search installed apps…',
-                    prefixIcon: const Icon(Icons.search_rounded, color: SDESColors.textMuted, size: 20),
-                    suffixIcon: _search.text.isNotEmpty
-                        ? GestureDetector(
-                            onTap: () => _search.clear(),
-                            child: const Icon(Icons.close_rounded, color: SDESColors.textMuted, size: 18),
-                          )
-                        : null,
-                  ),
-                ),
-              ),
-              if (!_loading)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Row(
-                    children: [
-                      Text('${_filtered.length} apps installed',
-                          style: SDESFonts.mono(size: 10, color: SDESColors.textMuted)),
-                      const Spacer(),
-                      if (_selected.isNotEmpty)
-                        GestureDetector(
-                          onTap: () => setState(() => _selected.clear()),
-                          child: Text(
-                            'Clear All',
-                            style: SDESFonts.body(
-                                size: 12, color: SDESColors.crimson, weight: FontWeight.w700),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: _loading
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const CircularProgressIndicator(color: SDESColors.cyanLight),
-                            const SizedBox(height: 14),
-                            Text('Scanning installed apps…',
-                                style: SDESFonts.body(size: 13, color: SDESColors.textMuted)),
-                          ],
-                        ),
-                      )
-                    : _filtered.isEmpty
-                        ? Center(
-                            child: Text('No matching apps found',
-                                style: SDESFonts.body(size: 14, color: SDESColors.textMuted)),
-                          )
-                        : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                            itemCount: _filtered.length,
-                            itemBuilder: (context, i) {
-                              final app = _filtered[i];
-                              final pkg = app.packageName;
-                              final name = app.name;
-                              final isSelected = _selected.contains(pkg);
-                              final icon = app.icon;
+    final settings = context.watch<SettingsProvider>();
+    final query = _search.text.trim().toLowerCase();
+    final apps = settings.installedApps;
+    final chosen = apps.where(widget.selected).length;
+    final filtered = apps
+        .where((app) =>
+            (!_selectedOnly || widget.selected(app)) &&
+            (app.name.toLowerCase().contains(query) || app.packageName.toLowerCase().contains(query)))
+        .toList();
+    final visible = filtered.map((app) => app.packageName).toList();
+    final all = filtered.isNotEmpty && filtered.every(widget.selected);
 
-                              return GlassCard(
-                                margin: const EdgeInsets.only(bottom: 9),
-                                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-                                borderRadius: 17,
-                                borderColor: isSelected
-                                    ? SDESColors.crimson.withOpacity(0.55)
-                                    : SDESColors.glassRim,
-                                onTap: () => _toggle(pkg),
-                                child: Row(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: icon != null
-                                          ? Image.memory(icon, width: 40, height: 40, gaplessPlayback: true)
-                                          : Container(
-                                              width: 40,
-                                              height: 40,
-                                              color: Colors.white.withOpacity(0.08),
-                                              child: const Icon(Icons.android_rounded,
-                                                  size: 22, color: SDESColors.textMuted),
-                                            ),
-                                    ),
-                                    const SizedBox(width: 13),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            name,
-                                            style: SDESFonts.body(
-                                              size: 14,
-                                              weight: FontWeight.w700,
-                                              color: isSelected
-                                                  ? SDESColors.crimson
-                                                  : SDESColors.textPrimary,
-                                            ),
-                                          ),
-                                          Text(
-                                            pkg,
-                                            style: SDESFonts.mono(size: 9, color: SDESColors.textMuted),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    AnimatedContainer(
-                                      duration: const Duration(milliseconds: 150),
-                                      width: 24,
-                                      height: 24,
-                                      decoration: BoxDecoration(
-                                        color: isSelected ? SDESColors.crimson : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: isSelected
-                                              ? SDESColors.crimson
-                                              : Colors.white.withOpacity(0.22),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                      child: isSelected
-                                          ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
-                                          : null,
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-              ),
-            ],
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: TextField(
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: 'Search apps or packages',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => setState(_search.clear),
+                  ),
           ),
         ),
       ),
-    );
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Row(children: [
+          Expanded(
+              child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilterChip(
+                    side: BorderSide.none,
+                    backgroundColor: SDESColors.bgDeep,
+                    selectedColor: const Color(0xFFE6DBFF),
+                    shape: const StadiumBorder(),
+                    label: Text('$chosen selected', overflow: TextOverflow.ellipsis),
+                    selected: _selectedOnly,
+                    onSelected: (value) => setState(() => _selectedOnly = value),
+                  ))),
+          TextButton(
+            onPressed: visible.isEmpty ? null : () => widget.onChange(visible, !all),
+            child: Text(all
+                ? (query.isEmpty ? 'Clear all' : 'Clear results')
+                : (query.isEmpty ? 'Select all' : 'Select results')),
+          ),
+        ]),
+      ),
+      Expanded(
+          child: settings.scanningApps
+              ? const Center(child: CircularProgressIndicator())
+              : settings.scanError != null
+                  ? Center(
+                      child: TextButton.icon(
+                          icon: const Icon(Icons.refresh),
+                          onPressed: () => settings.scanInstalledAppsInBackground(force: true),
+                          label: Text(settings.scanError!)))
+                  : filtered.isEmpty
+                      ? const Center(child: Text('No matching apps'))
+                      : ListView.separated(
+                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemCount: filtered.length,
+                          padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+                          separatorBuilder: (_, __) => const Divider(indent: 64, height: 1),
+                          itemBuilder: (context, index) {
+                            final app = filtered[index];
+                            final checked = widget.selected(app);
+                            void toggle() => widget.onChange([app.packageName], !checked);
+                            return ListTile(
+                              key: ValueKey(app.packageName),
+                              onTap: toggle,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                              leading: app.icon == null
+                                  ? CircleAvatar(
+                                      backgroundColor: SDESColors.bgDeep,
+                                      foregroundColor: SDESColors.violet,
+                                      child: Text(
+                                          app.name.isEmpty ? '?' : app.name.characters.first.toUpperCase(),
+                                          style: SDESFonts.display(size: 16, color: SDESColors.violet)))
+                                  : Image.memory(app.icon!, width: 38, height: 38),
+                              title: Text(app.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: SDESFonts.body(size: 15, weight: FontWeight.w700)),
+                              subtitle: app.blockAlways
+                                  ? Text('Always blocked',
+                                      style: SDESFonts.body(size: 12, color: SDESColors.crimson))
+                                  : null,
+                              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                                Checkbox(
+                                    value: checked,
+                                    activeColor: SDESColors.violet,
+                                    semanticLabel: 'Block ${app.name} during focus',
+                                    onChanged: (_) => toggle()),
+                                if (widget.showAlways)
+                                  IconButton(
+                                    tooltip: app.blockAlways ? 'Remove always block' : 'Always block',
+                                    icon: Icon(app.blockAlways ? Icons.lock : Icons.lock_open_outlined,
+                                        color: app.blockAlways ? SDESColors.crimson : SDESColors.textMuted),
+                                    onPressed: () => settings.toggleAlwaysBlock(app.packageName),
+                                  ),
+                              ]),
+                            );
+                          },
+                        )),
+    ]);
   }
 }

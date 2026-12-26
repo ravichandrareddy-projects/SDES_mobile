@@ -8,7 +8,6 @@ import '../providers/user_profile_provider.dart';
 import '../providers/system_permissions_provider.dart';
 import '../providers/focus_provider.dart';
 import 'permissions_setup_screen.dart';
-import 'app_blocked_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -38,7 +37,8 @@ class SettingsScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: SDESFonts.display(size: 18, weight: FontWeight.w800, color: SDESColors.ink)),
+                Text(title,
+                    style: SDESFonts.display(size: 18, weight: FontWeight.w800, color: SDESColors.ink)),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
@@ -87,7 +87,8 @@ class SettingsScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Enforcement Level', style: SDESFonts.display(size: 18, weight: FontWeight.w800, color: SDESColors.ink)),
+                Text('Enforcement Level',
+                    style: SDESFonts.display(size: 18, weight: FontWeight.w800, color: SDESColors.ink)),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
@@ -206,7 +207,6 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 18),
-
                         const _SectionTitle(title: 'FOCUS PARAMETERS'),
                         GlassCard(
                           child: Column(
@@ -236,21 +236,14 @@ class SettingsScreen extends StatelessWidget {
                               ),
                               const Divider(),
                               _SettingToggle(
-                                label: 'Auto-start Breaks',
-                                value: settings.autoStartBreak,
-                                onChanged: (_) => settings.toggleAutoStartBreak(),
-                              ),
-                              const Divider(),
-                              _SettingToggle(
-                                label: 'Auto-start Focus',
-                                value: settings.autoStartFocus,
-                                onChanged: (_) => settings.toggleAutoStartFocus(),
+                                label: 'Read scores aloud in SDES',
+                                value: settings.speakResults,
+                                onChanged: settings.setSpeakResults,
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 18),
-
                         const _SectionTitle(title: 'ENFORCEMENT & PERMISSIONS'),
                         GlassCard(
                           child: Column(
@@ -279,21 +272,10 @@ class SettingsScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const Divider(),
-                              _SettingRow(
-                                label: 'Preview Block Screen',
-                                value: 'TEST',
-                                valueColor: SDESColors.crimson,
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (_) => const AppBlockedScreen()),
-                                ),
-                              ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 18),
-
                         const _SectionTitle(title: 'DISPLAY & FEEDBACK'),
                         GlassCard(
                           child: Column(
@@ -349,7 +331,8 @@ class _SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         title,
-        style: SDESFonts.mono(size: 10, weight: FontWeight.w700, color: SDESColors.textMuted, letterSpacing: 1.5),
+        style: SDESFonts.mono(
+            size: 10, weight: FontWeight.w700, color: SDESColors.textMuted, letterSpacing: 1.5),
       ),
     );
   }
@@ -380,7 +363,8 @@ class _SettingRow extends StatelessWidget {
             Expanded(child: Text(label, style: SDESFonts.body(size: 13, weight: FontWeight.w600))),
             Text(
               value,
-              style: SDESFonts.mono(size: 11, color: valueColor ?? SDESColors.textSecondary, weight: FontWeight.w700),
+              style: SDESFonts.mono(
+                  size: 11, color: valueColor ?? SDESColors.textSecondary, weight: FontWeight.w700),
             ),
             const SizedBox(width: 8),
             const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: SDESColors.textMuted),

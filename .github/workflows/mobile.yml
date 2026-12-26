@@ -1,0 +1,43 @@
+name: SDES mobile builds
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - run: flutter pub get
+      - run: dart analyze lib test
+      - run: flutter test
+      - run: flutter build apk --release
+      - run: cd android && ./gradlew :app:testReleaseUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SDES-Android
+          path: build/app/outputs/flutter-apk/app-release.apk
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - run: |
+          test -d build/ios/iphoneos/Runner.app/PlugIns/FocusMonitor.appex
+          ditto -c -k --keepParent build/ios/iphoneos/Runner.app SDES-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SDES-iOS-unsigned
+          path: SDES-unsigned.zip

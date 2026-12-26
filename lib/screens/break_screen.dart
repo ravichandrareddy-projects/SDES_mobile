@@ -57,9 +57,7 @@ class BreakScreen extends StatelessWidget {
                       child: Column(
                         children: [
                           CircularProgressRing(
-                            progress: focus.state == FocusState.break_
-                                ? focus.breakProgressPercent
-                                : 1.0,
+                            progress: focus.state == FocusState.break_ ? focus.breakProgressPercent : 1.0,
                             size: 224,
                             strokeWidth: 11,
                             centerText: focus.state == FocusState.break_
@@ -124,7 +122,10 @@ class BreakScreen extends StatelessWidget {
                                   isSmall: true,
                                   isOutlined: true,
                                   gradient: const [SDESColors.crimson, SDESColors.rose],
-                                  onTap: () => Navigator.pop(context),
+                                  onTap: () {
+                                    focus.skipBreak();
+                                    Navigator.pop(context);
+                                  },
                                 ),
                               ),
                             ],

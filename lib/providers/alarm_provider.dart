@@ -33,17 +33,26 @@ class AlarmModel {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id, 'label': label, 'hour': hour, 'minute': minute,
-    'repeatDays': repeatDays, 'isEnabled': isEnabled,
-    'useVoice': useVoice, 'userName': userName,
-  };
+        'id': id,
+        'label': label,
+        'hour': hour,
+        'minute': minute,
+        'repeatDays': repeatDays,
+        'isEnabled': isEnabled,
+        'useVoice': useVoice,
+        'userName': userName,
+      };
 
   factory AlarmModel.fromJson(Map<String, dynamic> j) => AlarmModel(
-    id: j['id'], label: j['label'], hour: j['hour'], minute: j['minute'],
-    repeatDays: List<bool>.from(j['repeatDays']),
-    isEnabled: j['isEnabled'], useVoice: j['useVoice'],
-    userName: j['userName'] ?? 'Warrior',
-  );
+        id: j['id'],
+        label: j['label'],
+        hour: j['hour'],
+        minute: j['minute'],
+        repeatDays: List<bool>.from(j['repeatDays']),
+        isEnabled: j['isEnabled'],
+        useVoice: j['useVoice'],
+        userName: j['userName'] ?? 'Warrior',
+      );
 }
 
 class AlarmProvider extends ChangeNotifier {
@@ -56,7 +65,7 @@ class AlarmProvider extends ChangeNotifier {
 
   Future<void> init() async {
     if (_initialized) return;
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings('ic_focus');
     const ios = DarwinInitializationSettings();
     await _notifs.initialize(
       const InitializationSettings(android: android, iOS: ios),
@@ -123,7 +132,8 @@ class AlarmProvider extends ChangeNotifier {
 
   Future<void> _scheduleAlarmNotif(AlarmModel alarm) async {
     const androidDetails = AndroidNotificationDetails(
-      'sdes_alarm', 'SDES Alarms',
+      'sdes_alarm',
+      'SDES Alarms',
       channelDescription: 'SDES wake-up alarms',
       importance: Importance.max,
       priority: Priority.max,
@@ -145,6 +155,14 @@ class AlarmProvider extends ChangeNotifier {
   Future<void> _cancelAlarmNotif(AlarmModel alarm) async {
     final int notifId = alarm.id.hashCode.abs() % 10000;
     await _notifs.cancel(notifId);
+  }
+
+  Future<void> speakResult(String status, int score) async {
+    try {
+      await _tts.speak('$status. Your focus score is $score out of 100.');
+    } catch (error) {
+      debugPrint('Speech unavailable: $error');
+    }
   }
 
   Future<void> speakAlarm(String userName, String label) async {

@@ -1,8 +1,10 @@
+import 'schedule_provider.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 enum FocusState { idle, running, paused, break_, ended }
+
 enum EnforcementLevel { soft, normal, strict, hardcore }
 
 class FocusProvider extends ChangeNotifier {
@@ -19,10 +21,9 @@ class FocusProvider extends ChangeNotifier {
   String _timeSlot = '';
   bool _isDesktopSynced = false;
   String _deviceMode = 'both';
-  int? _syncedDesktopScheduleId;
 
   int _completedSessions = 0;
-  int _blockedAttempts = 0;
+  final int _blockedAttempts = 0;
   List<String> _blockedApps = [];
 
   // Getters
@@ -80,167 +81,119 @@ class FocusProvider extends ChangeNotifier {
   }
 
   static const MethodChannel _blockerChannel = MethodChannel('com.sdes.focus/blocker');
-  static const MethodChannel _bootChannel = MethodChannel('com.sdes.focus/boot');
+  ScheduleProvider? _schedule;
+  DateTime? _deadline;
+  DateTime? _breakEnd;
 
-  void startFocus() {
-    startFocusWith();
+  VoidCallback? onCompleted;
+
+  void bind(ScheduleProvider schedule) {
+    _schedule?.removeListener(_reconcile);
+    _schedule = schedule;
+    schedule.addListener(_reconcile);
+    _reconcile();
   }
 
-  void startFocusWith({
-    List<String>? extraApps,
-    bool blockAll = false,
-    List<String> allowedApps = const [],
-  }) {
-    final merged = <String>{..._blockedApps};
-    if (extraApps != null) {
-      for (final p in extraApps) {
-        final pkg = p.trim();
-        if (pkg.isNotEmpty) merged.add(pkg);
+  void _reconcile() {
+    final schedule = _schedule!;
+    final now = DateTime.now();
+    final block = schedule.current(now);
+    if (block == null) {
+      if (_deadline != null) {
+        final finished = _state == FocusState.running && !now.isBefore(_deadline!);
+        if (finished) {
+          _completedSessions++;
+          onCompleted?.call();
+        }
+        _clear(finished ? FocusState.ended : FocusState.idle);
       }
-    }
-    _blockedApps = merged.toList();
-    if (_remaining.inSeconds <= 0) {
       return;
     }
-    _state = FocusState.running;
+    if (block.paused && _state == FocusState.break_ && _deadline == block.end) return;
+    _deadline = block.end;
+    _totalDuration = block.end.difference(block.start);
+    _currentTask = block.title;
+    _deviceMode = block.deviceMode;
+    _isDesktopSynced = block.source == 'desktop';
+    _timeSlot = '${block.startTime} – ${block.endTime}';
+    _blockedApps = schedule.appsFor(block);
+    _state = block.paused ? FocusState.paused : FocusState.running;
     _timer?.cancel();
-    _invokeBlocker('startBlocking', {
-      'apps': _blockedApps,
-      'title': _currentTask.isEmpty ? 'Deep Focus' : _currentTask,
-      'blockAll': blockAll,
-      'allowedApps': allowedApps,
-    });
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_remaining.inSeconds > 0) {
-        _remaining -= const Duration(seconds: 1);
-        notifyListeners();
-      } else {
-        endFocus();
-      }
-    });
-    notifyListeners();
-  }
-
-  /// Mirrors an active Desktop focus session automatically on Android.
-  void syncFromDesktopSession({
-    required bool isActive,
-    int? scheduleId,
-    String? taskName,
-    int? endTimeMs,
-    String deviceMode = 'both',
-    List<String> blockPackages = const [],
-    List<String> allowedApps = const [],
-  }) {
-    if (isActive) {
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final remainingSecs = endTimeMs != null
-          ? ((endTimeMs - nowMs) ~/ 1000).clamp(60, 12 * 3600)
-          : 45 * 60;
-
-      final sameDesktopSession =
-          _isDesktopSynced && _state == FocusState.running && _syncedDesktopScheduleId == scheduleId;
-
-      _isDesktopSynced = true;
-      _deviceMode = deviceMode;
-      _syncedDesktopScheduleId = scheduleId;
-      _currentTask = (taskName != null && taskName.trim().isNotEmpty)
-          ? taskName.trim()
-          : 'Desktop Focus Session';
-      _timeSlot = deviceMode == 'laptop_strict'
-          ? 'Laptop Focus • Phone Locked'
-          : 'Synced with SDES Desktop';
-
-      if (!sameDesktopSession) {
-        _totalDuration = Duration(seconds: remainingSecs);
-        _remaining = Duration(seconds: remainingSecs);
-        startFocusWith(
-          extraApps: blockPackages,
-          blockAll: true,
-          allowedApps: deviceMode == 'laptop_strict' ? const [] : allowedApps,
-        );
-      } else {
-        // Gently resync drift > 15s
-        if ((_remaining.inSeconds - remainingSecs).abs() > 15) {
-          _remaining = Duration(seconds: remainingSecs);
+    _remaining = block.end.difference(now);
+    if (!block.paused) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        final left = block.end.difference(DateTime.now());
+        if (left <= Duration.zero) {
+          _timer?.cancel();
+          schedule.refresh();
+        } else {
+          _remaining = left;
+          notifyListeners();
         }
-        notifyListeners();
-      }
-    } else if (_isDesktopSynced) {
-      // Desktop ended the synced focus session -> release Android lock cleanly
-      _isDesktopSynced = false;
-      _syncedDesktopScheduleId = null;
-      _deviceMode = 'both';
-      if (_state == FocusState.running) {
-        resetFocus();
-      } else {
-        notifyListeners();
-      }
+      });
     }
-  }
-
-  void pauseFocus() {
-    _state = FocusState.paused;
-    _timer?.cancel();
     notifyListeners();
   }
 
-  void endFocus() {
-    _state = FocusState.ended;
+  void pauseFocus() => _schedule?.pauseCurrent();
+  void endFocus() => _schedule?.stopCurrent();
+
+  void _clear(FocusState state) {
+    _state = state;
+    _timer?.cancel();
+    _deadline = null;
+    _remaining = _totalDuration = Duration.zero;
+    _currentTask = _timeSlot = '';
+    _blockedApps = [];
     _isDesktopSynced = false;
-    _syncedDesktopScheduleId = null;
-    _timer?.cancel();
-    _invokeBlocker('stopBlocking');
-    _invokeBoot('stopFocusService');
-    _completedSessions++;
-    notifyListeners();
-  }
-
-  void startBreak({Duration? duration}) {
-    if (duration != null) _breakDuration = duration;
-    _state = FocusState.break_;
-    _breakRemaining = _breakDuration;
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_breakRemaining.inSeconds > 0) {
-        _breakRemaining -= const Duration(seconds: 1);
-        notifyListeners();
-      } else {
-        _state = FocusState.idle;
-        _timer?.cancel();
-        notifyListeners();
-      }
-    });
-    notifyListeners();
-  }
-
-  void extendBreak(Duration extra) {
-    _breakDuration += extra;
-    _breakRemaining += extra;
+    _deviceMode = 'both';
     notifyListeners();
   }
 
   void resetFocus() {
-    _state = FocusState.idle;
-    _isDesktopSynced = false;
-    _syncedDesktopScheduleId = null;
-    _remaining = _totalDuration;
+    if (_deadline != null) {
+      endFocus();
+    } else {
+      _clear(FocusState.idle);
+    }
+  }
+
+  void startBreak({Duration? duration}) {
+    pauseFocus();
+    if (duration != null) _breakDuration = duration;
+    _breakEnd = DateTime.now().add(_breakDuration);
+    _state = FocusState.break_;
+    _breakRemaining = _breakDuration;
     _timer?.cancel();
-    _invokeBlocker('stopBlocking');
-    _invokeBoot('stopFocusService');
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _breakRemaining = _breakEnd!.difference(DateTime.now());
+      if (_breakRemaining <= Duration.zero) {
+        skipBreak();
+      } else {
+        notifyListeners();
+      }
+    });
+    notifyListeners();
+  }
+
+  void skipBreak() {
+    if (_state != FocusState.break_) return;
+    _timer?.cancel();
+    _state = FocusState.idle;
+    if (_deadline != null) _reconcile();
+    notifyListeners();
+  }
+
+  void extendBreak(Duration extra) {
+    if (_state != FocusState.break_) return;
+    _breakDuration += extra;
+    _breakRemaining += extra;
+    _breakEnd = _breakEnd!.add(extra);
     notifyListeners();
   }
 
   void setEnforcementLevel(EnforcementLevel level) {
     _level = level;
-    notifyListeners();
-  }
-
-  void setQuickSession({String? task, Duration? duration}) {
-    if (task != null) _currentTask = task.trim();
-    if (duration != null && _state != FocusState.running) {
-      _totalDuration = duration;
-      _remaining = duration;
-    }
     notifyListeners();
   }
 
@@ -253,41 +206,9 @@ class FocusProvider extends ChangeNotifier {
     }
   }
 
-  void setTask(String task, String slot, Duration duration, {String deviceMode = 'both'}) {
-    _currentTask = task;
-    _timeSlot = slot;
-    _deviceMode = deviceMode;
-    _totalDuration = duration;
-    _remaining = duration;
-    _state = FocusState.idle;
-    _timer?.cancel();
-    notifyListeners();
-  }
-
-  void setBlockedApps(List<String> apps) {
-    _blockedApps = apps;
-    notifyListeners();
-  }
-
-  void recordBlockedAttempt() {
-    _blockedAttempts++;
-    notifyListeners();
-  }
-
-  void _invokeBlocker(String method, [Map<String, dynamic>? args]) {
-    try {
-      _blockerChannel.invokeMethod(method, args);
-    } catch (_) {}
-  }
-
-  void _invokeBoot(String method) {
-    try {
-      _bootChannel.invokeMethod(method);
-    } catch (_) {}
-  }
-
   @override
   void dispose() {
+    _schedule?.removeListener(_reconcile);
     _timer?.cancel();
     super.dispose();
   }

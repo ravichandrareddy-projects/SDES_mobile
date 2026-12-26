@@ -1,6 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/schedule_provider.dart';
@@ -50,19 +50,7 @@ class ScheduleScreen extends StatelessWidget {
     ),
   ];
 
-  bool _isSessionActive(ScheduleBlock b) {
-    try {
-      final fmt = DateFormat('h:mm a');
-      final now = DateTime.now();
-      final start = fmt.parse(b.startTime);
-      final end = fmt.parse(b.endTime);
-      final startDt = DateTime(now.year, now.month, now.day, start.hour, start.minute);
-      final endDt = DateTime(now.year, now.month, now.day, end.hour, end.minute);
-      return !now.isBefore(startDt) && now.isBefore(endDt);
-    } catch (_) {
-      return false;
-    }
-  }
+  bool _isSessionActive(ScheduleBlock b) => b.contains(DateTime.now()) && !b.paused;
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +144,7 @@ class ScheduleScreen extends StatelessWidget {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
-                                      'Blocked Apps ($blockedCount)',
+                                      Platform.isIOS ? 'Screen Time' : 'Blocked Apps ($blockedCount)',
                                       style: SDESFonts.body(
                                         size: 14,
                                         weight: FontWeight.w700,
@@ -218,9 +206,7 @@ class ScheduleScreen extends StatelessWidget {
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.all(15),
                           borderRadius: 20,
-                          borderColor: active
-                              ? SDESColors.emerald.withOpacity(0.5)
-                              : SDESColors.cardBorder,
+                          borderColor: active ? SDESColors.emerald.withOpacity(0.5) : SDESColors.cardBorder,
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(builder: (_) => ScheduleDetailScreen(block: b)),
@@ -231,8 +217,7 @@ class ScheduleScreen extends StatelessWidget {
                                 width: 42,
                                 height: 42,
                                 decoration: BoxDecoration(
-                                  color: (active ? SDESColors.emerald : SDESColors.violet)
-                                      .withOpacity(0.12),
+                                  color: (active ? SDESColors.emerald : SDESColors.violet).withOpacity(0.12),
                                   borderRadius: BorderRadius.circular(14),
                                 ),
                                 child: Icon(
@@ -251,7 +236,7 @@ class ScheduleScreen extends StatelessWidget {
                                       style: SDESFonts.display(size: 15, weight: FontWeight.w800),
                                     ),
                                     Text(
-                                      '${b.startTime} – ${b.endTime} • ${b.category}',
+                                      '${b.isCompleted ? 'Ended' : b.paused ? 'Paused' : b.dayLabel} · ${b.startTime} – ${b.endTime}',
                                       style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
                                     ),
                                   ],
@@ -337,7 +322,7 @@ class ScheduleScreen extends StatelessWidget {
                                     );
                                     tutorial.notifyAction('added_quick_template');
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Added "${idea.title}" to Today!')),
+                                      SnackBar(content: Text('Added "${idea.title}" to your schedule.')),
                                     );
                                   },
                                 ),

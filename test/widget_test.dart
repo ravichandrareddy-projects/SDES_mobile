@@ -1,9 +1,203 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sdes_companion/providers/focus_provider.dart';
+import 'package:sdes_companion/providers/schedule_provider.dart';
+import 'package:sdes_companion/providers/settings_provider.dart';
+import 'package:sdes_companion/screens/app_picker_screen.dart';
+
+ScheduleBlock session({String id = 'local', String start = '10:00 AM', String end = '11:00 AM'}) =>
+    ScheduleBlock(id: id, title: 'Revision', category: 'Learning', startTime: start, endTime: end);
+
+ScheduleBlock live([String id = 'local']) => session(id: id)
+  ..start = DateTime.now().subtract(const Duration(minutes: 2))
+  ..end = DateTime.now().add(const Duration(minutes: 10));
 
 void main() {
-  testWidgets('SDES app smoke test', (WidgetTester tester) async {
-    // Placeholder test - SDES requires async provider initialization
-    // Run `flutter run` for full app testing
-    expect(true, isTrue);
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.sdes.focus/blocker');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late Map<String, dynamic> native;
+  late SettingsProvider settings;
+  late ScheduleProvider schedule;
+  late FocusProvider focus;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'listApps') {
+        return [
+          for (final name in ['Photos', 'Video', 'Video Editor']) {'name': name, 'package': 'org.$name'},
+        ];
+      }
+      if (call.method == 'sessionAttempts') {
+        return {for (final key in call.arguments) key: 3};
+      }
+      expect(call.method, 'replacePlan');
+      native = jsonDecode(call.arguments);
+      return null;
+    });
+    settings = SettingsProvider();
+    await settings.init();
+    await settings.scanInstalledAppsInBackground();
+    schedule = ScheduleProvider();
+    await schedule.init(settings: settings);
+    focus = FocusProvider()..bind(schedule);
+  });
+
+  tearDown(() {
+    focus.dispose();
+    schedule.dispose();
+    settings.dispose();
+    messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  test('score excludes pause time and early stop is not counted as a completion', () {
+    final begin = DateTime(2026, 12, 24, 10);
+    final block = session()..resolve(begin);
+    block.pause(begin.add(const Duration(minutes: 15)));
+    block.begin(begin.add(const Duration(minutes: 30)));
+    final report = block.result(stop: begin.add(const Duration(minutes: 45)));
+    expect(report.score, 50);
+    expect(report.status, 'Timer stopped');
+    expect(report.focused, const Duration(minutes: 30).inMilliseconds);
+    expect(block.result().score, 75);
+    expect(block.result().status, 'Session complete');
+  });
+
+  test('reports survive closing and reopening after an early stop', () async {
+    final block = live()
+      ..trackedFrom = DateTime.now().subtract(const Duration(minutes: 2)).millisecondsSinceEpoch;
+    await schedule.addBlock(block);
+    await schedule.stopCurrent();
+    expect(schedule.reports.single.stopped, true);
+    expect(schedule.reports.single.attempts, 3);
+    expect(native['reports'].single['stopped'], true);
+    expect(focus.completedSessions, 0);
+    final restored = ScheduleProvider();
+    await restored.init(settings: settings);
+    expect(restored.reports.single.key, block.sessionKey);
+    expect(restored.reports.single.attempts, 3);
+    restored.dispose();
+  });
+
+  test('expiry releases blocking and creates exactly one complete report', () async {
+    final b = live();
+    await schedule.addBlock(b);
+    b.end = DateTime.now().subtract(const Duration(seconds: 1));
+    b.trackedFrom = b.start.millisecondsSinceEpoch;
+    await schedule.refresh();
+    await schedule.refresh();
+    expect(native['windows'], isEmpty);
+    expect(schedule.reports.single.score, 100);
+    expect(schedule.reports.single.stopped, false);
+  });
+
+  test('overnight windows survive relaunch and end at the exact boundary', () {
+    final block = session(start: '11:53 PM', end: '12:03 AM')..resolve(DateTime(2026, 12, 31, 19));
+    final saved = ScheduleBlock.fromJson(block.toJson())..resolve(DateTime(2027, 1, 1, 0, 2));
+    expect(saved.start, DateTime(2026, 12, 31, 23, 53));
+    expect(saved.contains(saved.start), isTrue);
+    expect(saved.contains(DateTime(2027, 1, 1, 0, 2, 59)), isTrue);
+    expect(saved.contains(DateTime(2027, 1, 1, 0, 3)), isFalse);
+  });
+
+  test('a session saved while in progress uses its remaining seconds', () async {
+    final block = live()..end = DateTime.now().add(const Duration(seconds: 18));
+    await schedule.addBlock(block);
+    expect(focus.remaining.inSeconds, lessThanOrEqualTo(18));
+    expect(focus.state, FocusState.running);
+    expect(native['windows'].single['end'], block.end.millisecondsSinceEpoch);
+    expect(schedule.plan(block.end)['windows'], isEmpty);
+  });
+
+  test('stop cancels overlaps and survives reloading the same window', () async {
+    await schedule.addBlock(live());
+    await schedule.addBlock(live('second'));
+    await schedule.stopCurrent();
+    expect(native['windows'], isEmpty);
+    expect(focus.state, FocusState.idle);
+    final restored = ScheduleProvider();
+    await restored.init(settings: settings);
+    expect(restored.activeOrNextFocusBlock(), isNull);
+    expect(native['windows'], isEmpty);
+    restored.dispose();
+  });
+
+  test('pause, resume, delete and break keep the same deadline', () async {
+    final block = live();
+    final end = block.end;
+    await schedule.addBlock(block);
+    await schedule.pauseCurrent();
+    expect(focus.state, FocusState.paused);
+    expect(native['windows'], isEmpty);
+    await schedule.startNow(block);
+    expect(block.end, end);
+    expect(native['windows'], hasLength(1));
+    focus.startBreak();
+    expect(focus.state, FocusState.break_);
+    await schedule.refresh();
+    expect(native['windows'], isEmpty);
+    focus.skipBreak();
+    expect(focus.state, FocusState.paused);
+    await schedule.deleteBlock(block.id);
+    expect(focus.state, FocusState.idle);
+    await schedule.addBlock(live()..blockType = 'break');
+    expect(native['windows'], isEmpty);
+  });
+
+  test('custom apps replace strict defaults and Always survives Stop alone', () async {
+    await settings.setBlockAllDuringFocus(true);
+    settings.toggleAlwaysBlock('org.Photos');
+    await schedule.addBlock(live()
+      ..customApps = true
+      ..blockedApps = ['org.Video']);
+    expect(native['windows'].single['apps'], ['org.Video']);
+    expect(native['windows'].single['blockAll'], false);
+    await schedule.stopCurrent();
+    expect(native['windows'], isEmpty);
+    expect(native['always'], ['org.Photos']);
+    settings.toggleAlwaysBlock('org.Photos');
+    await schedule.refresh();
+    expect(native['always'], isEmpty);
+  });
+
+  test('starting early moves the saved window instead of leaving a second alarm', () async {
+    final block = session()..resolve(DateTime.now().add(const Duration(days: 1)));
+    await schedule.addBlock(block);
+    await schedule.startNow(block);
+    expect(native['windows'], hasLength(1));
+    expect(focus.state, FocusState.running);
+    await schedule.stopCurrent();
+    expect(native['windows'], isEmpty);
+  });
+
+  testWidgets('search, select results, clear results and select all preserve unrelated choices',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: settings, child: const MaterialApp(home: AppPickerScreen(initialSelected: ['org.Photos']))));
+    await tester.enterText(find.byType(TextField), 'VIDEO');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select results'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 selected'), findsOneWidget);
+    await tester.tap(find.text('Clear results'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select all'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 selected'), findsOneWidget);
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 selected'), findsOneWidget);
   });
 }

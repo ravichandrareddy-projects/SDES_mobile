@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'screen_time_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
@@ -13,9 +15,8 @@ class PermissionsSetupScreen extends StatefulWidget {
   State<PermissionsSetupScreen> createState() => _PermissionsSetupScreenState();
 }
 
-class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
-    with WidgetsBindingObserver {
-  bool _showOptional = false;
+class _PermissionsSetupScreenState extends State<PermissionsSetupScreen> with WidgetsBindingObserver {
+  bool _showOptional = true;
 
   @override
   void initState() {
@@ -41,6 +42,7 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (Platform.isIOS) return const ScreenTimeScreen();
     return Consumer<SystemPermissionsProvider>(
       builder: (context, p, _) {
         return Scaffold(
@@ -81,7 +83,6 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
                       ],
                     ),
                   ),
-
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
@@ -89,8 +90,8 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
                         // Status Summary Card
                         GlassCard(
                           padding: const EdgeInsets.all(18),
-                          borderColor: (p.blockingReady ? SDESColors.emerald : SDESColors.violet)
-                              .withOpacity(0.35),
+                          borderColor:
+                              (p.blockingReady ? SDESColors.emerald : SDESColors.violet).withOpacity(0.35),
                           child: Row(
                             children: [
                               Container(
@@ -102,9 +103,7 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 child: Icon(
-                                  p.blockingReady
-                                      ? Icons.verified_user_rounded
-                                      : Icons.shield_outlined,
+                                  p.blockingReady ? Icons.verified_user_rounded : Icons.shield_outlined,
                                   color: p.blockingReady ? SDESColors.emerald : SDESColors.violet,
                                   size: 24,
                                 ),
@@ -177,7 +176,7 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
                           child: Row(
                             children: [
                               Text(
-                                'OPTIONAL RELIABILITY BOOSTS',
+                                'SCHEDULE & ALERTS',
                                 style: SDESFonts.mono(
                                   size: 10,
                                   weight: FontWeight.w700,
@@ -219,17 +218,16 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen>
                           const SizedBox(height: 10),
                           _PermTile(
                             step: '+',
-                            icon: Icons.bolt_rounded,
-                            title: 'Accessibility Turbo (Optional)',
-                            subtitle: 'Extra instant home-screen kick layer',
-                            granted: p.accessibility,
-                            onTap: () => p.openAccessibility(),
+                            icon: Icons.notifications_outlined,
+                            title: 'Focus notifications',
+                            subtitle: 'Get an alert when focus starts',
+                            granted: p.notification,
+                            onTap: () => p.openNotification(),
                           ),
                         ],
                       ],
                     ),
                   ),
-
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                     child: SizedBox(

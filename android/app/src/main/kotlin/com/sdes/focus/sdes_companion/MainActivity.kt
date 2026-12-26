@@ -1,7 +1,6 @@
 package com.sdes.focus.sdes_companion
 
 import android.app.AlarmManager
-import android.app.PendingIntent
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -17,145 +16,43 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterActivity() {
     private val BLOCKER_CHANNEL = "com.sdes.focus/blocker"
-    private val ALARM_CHANNEL = "com.sdes.focus/alarm"
     private val PERMISSIONS_CHANNEL = "com.sdes.focus/permissions"
-    private val BOOT_CHANNEL = "com.sdes.focus/boot"
-
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BLOCKER_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
-                "startBlocking" -> {
-                    val apps = call.argument<List<String>>("apps") ?: listOf()
-                    val title = call.argument<String>("title") ?: "Focus Session"
-                    val blockAll = call.argument<Boolean>("blockAll") ?: false
-                    val allowedApps = call.argument<List<String>>("allowedApps") ?: listOf()
-                    BlockerService.engage(this, apps, blockAll = blockAll, allowed = allowedApps)
+                "listApps" -> Thread {
                     try {
-                        ScheduleForegroundService.start(
-                            this,
-                            "active_focus",
-                            title,
-                            ArrayList(apps),
-                            alwaysOnly = false,
-                            blockAll = blockAll,
-                            allowedApps = ArrayList(allowedApps)
-                        )
-                    } catch (e: Exception) {
-                        android.util.Log.e("MainActivity", "ScheduleForegroundService.start failed", e)
+                        result.success(AppCatalog(applicationContext).list())
+                    } catch (error: Exception) {
+                        result.error("app_list", error.message, null)
                     }
-                    result.success(
-                        mapOf(
-                            "engaged" to true,
-                            "accessibilityEnabled" to isAccessibilityServiceEnabled(this, BlockerService::class.java),
-                            "overlayEnabled" to canDrawOverlays(),
-                            "serviceRunning" to BlockerService.isServiceRunning,
-                            "blockedCount" to BlockerService.blockedPackages.size,
-                            "blockAll" to blockAll
-                        )
-                    )
+                }.start()
+                "replacePlan" -> {
+                    try {
+                        FocusScheduler.replace(this, call.arguments as String)
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("focus_schedule", error.message, null)
+                    }
                 }
-                "updateAlwaysBlocked" -> {
-                    val apps = call.argument<List<String>>("apps") ?: listOf()
-                    BlockerService.updateAlwaysBlocked(this, apps)
-                    if (apps.isNotEmpty()) {
-                        try {
-                            ScheduleForegroundService.start(
-                                this,
-                                "always_guard",
-                                "Always-On Shield",
-                                ArrayList(apps),
-                                alwaysOnly = true
-                            )
-                        } catch (e: Exception) {
-                        android.util.Log.e("MainActivity", "ScheduleForegroundService.start failed", e)
-                    }
-                    } else if (!BlockerService.isBlockingActive) {
-                        ScheduleForegroundService.stop(this)
-                    }
-                    result.success(true)
-                }
-                "stopBlocking" -> {
-                    BlockerService.disengage(this)
-                    if (BlockerService.alwaysBlockedPackages.isEmpty()) {
-                        ScheduleForegroundService.stop(this)
-                    } else {
-                        try {
-                            ScheduleForegroundService.start(
-                                this,
-                                "always_guard",
-                                "Always-On Shield",
-                                ArrayList(BlockerService.alwaysBlockedPackages.toList()),
-                                alwaysOnly = true
-                            )
-                        } catch (e: Exception) {
-                        android.util.Log.e("MainActivity", "ScheduleForegroundService.start failed", e)
-                    }
-                    }
-                    result.success(true)
-                }
-                "checkPermission" -> {
-                    val isEnabled = isAccessibilityServiceEnabled(this, BlockerService::class.java)
-                    result.success(isEnabled)
+                "sessionAttempts" -> {
+                    val prefs = FocusScheduler.prefs(this)
+                    val keys = (call.arguments as List<*>).filterIsInstance<String>()
+                    result.success(keys.associateWith { prefs.getInt("hits." + it, 0) })
                 }
                 "getShieldDiagnostics" -> {
-                    result.success(
-                        mapOf(
-                            "accessibilityEnabled" to isAccessibilityServiceEnabled(this, BlockerService::class.java),
-                            "overlayEnabled" to canDrawOverlays(),
-                            "serviceRunning" to BlockerService.isServiceRunning,
-                            "blockingActive" to BlockerService.isBlockingActive,
-                            "blockedCount" to BlockerService.blockedPackages.size,
-                            "alwaysBlockedCount" to BlockerService.alwaysBlockedPackages.size,
-                            "attempts" to BlockerService.getBlockedAttempts(this)
-                        )
-                    )
-                }
-                "openSettings" -> {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    result.success(true)
-                }
-                else -> result.notImplemented()
-            }
-        }
-
-        // Boot / re-arm channel
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BOOT_CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "rearmAlarms" -> {
-                    BootCompletedReceiver.rearmAlarms(this)
-                    result.success(true)
-                }
-                "stopFocusService" -> {
-                    ScheduleForegroundService.stop(this)
-                    result.success(true)
-                }
-                else -> result.notImplemented()
-            }
-        }
-
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ALARM_CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "scheduleExactAlarm" -> {
-                    val timeMs = call.argument<Long>("timeMs") ?: 0L
-                    val requestId = call.argument<String>("requestId") ?: "default"
-                    val title = call.argument<String>("title") ?: "Focus session"
-                    val apps = call.argument<List<String>>("apps") ?: listOf()
-                    val blockAllArg = call.argument<Boolean>("blockAll") ?: false
-                    val allowedArg = call.argument<List<String>>("allowedApps") ?: listOf()
-                    scheduleAlarm(timeMs, requestId, title, apps, blockAllArg, allowedArg)
-                    result.success(true)
-                }
-                "cancelAlarm" -> {
-                    val requestId = call.argument<String>("requestId") ?: "default"
-                    cancelAlarm(requestId)
-                    result.success(true)
-                }
-                "consumeAutoStart" -> {
-                    val payload = pendingAutoStart
-                    pendingAutoStart = null
-                    result.success(payload)
+                    val plan = FocusScheduler.read(this)
+                    val active = plan.active(System.currentTimeMillis())
+                    result.success(mapOf(
+                        "overlayEnabled" to canDrawOverlays(),
+                        "serviceRunning" to ScheduleForegroundService.running,
+                        "blockingActive" to (active != null),
+                        "blockedCount" to (active?.apps?.size ?: 0),
+                        "alwaysBlockedCount" to plan.always.size,
+                        "attempts" to FocusScheduler.prefs(this).getInt("attempts", 0)
+                    ))
                 }
                 else -> result.notImplemented()
             }
@@ -163,13 +60,11 @@ class MainActivity: FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERMISSIONS_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
-                "checkNotificationAccess" -> result.success(isNotificationAccessEnabled())
+                "checkNotificationAccess" -> result.success(
+                    getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == true
+                )
                 "openNotificationAccess" -> {
-                    try {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    } catch (_: Exception) {
-                        startActivity(Intent(Settings.ACTION_SETTINGS))
-                    }
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     result.success(true)
                 }
                 "checkOverlay" -> result.success(canDrawOverlays())
@@ -183,14 +78,6 @@ class MainActivity: FlutterActivity() {
                     } catch (_: Exception) {
                         startActivity(Intent(Settings.ACTION_SETTINGS))
                     }
-                    result.success(true)
-                }
-                "checkAccessibility" -> {
-                    val isEnabled = isAccessibilityServiceEnabled(this, BlockerService::class.java)
-                    result.success(isEnabled)
-                }
-                "openAccessibility" -> {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     result.success(true)
                 }
                 "checkDeviceAdmin" -> result.success(isDeviceAdminActive())
@@ -263,112 +150,6 @@ class MainActivity: FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-    }
-
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        super.onCreate(savedInstanceState)
-        stashAutoStart(intent)
-        // Re-arm any alarms that may have been lost (reboot, app update, etc.)
-        // This is a cheap SharedPreferences read — no performance impact.
-        BootCompletedReceiver.rearmAlarms(this)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        stashAutoStart(intent)
-    }
-
-    private fun stashAutoStart(intent: Intent?) {
-        if (intent?.getBooleanExtra("auto_start", false) == true) {
-            pendingAutoStart = mapOf(
-                "blockId" to (intent.getStringExtra("block_id") ?: ""),
-                "title" to (intent.getStringExtra("block_title") ?: "Focus session"),
-                "apps" to (intent.getStringArrayListExtra("block_apps")?.toList() ?: listOf<String>())
-            )
-        }
-    }
-
-    private fun alarmIntent(
-        requestId: String,
-        title: String,
-        apps: List<String>,
-        blockAll: Boolean = false,
-        allowed: List<String> = listOf()
-    ): Intent {
-        return Intent(this, ScheduleReceiver::class.java).apply {
-            putExtra("block_id", requestId)
-            putExtra("block_title", title)
-            putStringArrayListExtra("block_apps", ArrayList(apps))
-            putExtra("block_all", blockAll)
-            putStringArrayListExtra("allowed_apps", ArrayList(allowed))
-        }
-    }
-
-    private fun pendingFlags(): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
-        }
-    }
-
-    private fun scheduleAlarm(
-        timeMs: Long,
-        requestId: String,
-        title: String,
-        apps: List<String>,
-        blockAll: Boolean = false,
-        allowed: List<String> = listOf()
-    ) {
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        // Unique requestCode per block: old code used 0 for everything, so
-        // multiple sessions overwrote each other and only one ever fired.
-        val pendingIntent = PendingIntent.getBroadcast(
-            this, requestId.hashCode(), alarmIntent(requestId, title, apps, blockAll, allowed), pendingFlags()
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeMs, pendingIntent)
-        } else {
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, timeMs, pendingIntent)
-        }
-    }
-
-    private fun cancelAlarm(requestId: String) {
-        try {
-            val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pendingIntent = PendingIntent.getBroadcast(
-                this, requestId.hashCode(), alarmIntent(requestId, "", listOf()), pendingFlags()
-            )
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
-        } catch (_: Exception) {
-        }
-    }
-
-    companion object {
-        @Volatile
-        private var pendingAutoStart: Map<String, Any>? = null
-    }
-
-    private fun isAccessibilityServiceEnabled(context: Context, accessibilityService: Class<*>): Boolean {
-        val expectedComponentName = ComponentName(context, accessibilityService)
-        val enabledServicesSetting = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            ?: return false
-        val colonSplitter = android.text.TextUtils.SimpleStringSplitter(':')
-        colonSplitter.setString(enabledServicesSetting)
-        while (colonSplitter.hasNext()) {
-            val componentNameString = colonSplitter.next()
-            val enabledService = ComponentName.unflattenFromString(componentNameString)
-            if (enabledService != null && enabledService == expectedComponentName) return true
-        }
-        return false
-    }
-
-    private fun isNotificationAccessEnabled(): Boolean {
-        val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-            ?: return false
-        return flat.contains(packageName)
     }
 
     private fun canDrawOverlays(): Boolean {
@@ -462,7 +243,7 @@ class MainActivity: FlutterActivity() {
             "isPhysicalDevice" to !isEmulator,
             "hasTouchscreen" to hasTouchscreen,
             "hasTelephony" to hasTelephony,
-            "hasAccessibilityBlocker" to isAccessibilityServiceEnabled(this, BlockerService::class.java),
+            "hasAccessibilityBlocker" to false,
             "fingerprintHash" to fpHash
         )
     }

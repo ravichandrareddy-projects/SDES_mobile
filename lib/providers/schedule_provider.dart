@@ -4,8 +4,38 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/material.dart' show DateUtils;
+import 'settings_provider.dart';
 import '../services/desktop_sync_service.dart';
+
+class SessionReport {
+  final String key;
+  final String title;
+  final int end;
+  final int planned;
+  final int focused;
+  final bool stopped;
+  final int? attempts;
+  const SessionReport(this.key, this.title, this.end, this.planned, this.focused, this.stopped,
+      [this.attempts]);
+
+  int get score => planned <= 0 ? 0 : (100 * focused ~/ planned).clamp(0, 100);
+  String get status => stopped ? 'Timer stopped' : 'Session complete';
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'title': title,
+        'end': end,
+        'planned': planned,
+        'focused': focused,
+        'stopped': stopped,
+        'attempts': attempts,
+        'score': score,
+      };
+
+  factory SessionReport.fromJson(Map<String, dynamic> json) => SessionReport(json['key'], json['title'],
+      json['end'], json['planned'], json['focused'], json['stopped'], json['attempts']);
+}
 
 class ScheduleBlock {
   final String id;
@@ -25,6 +55,83 @@ class ScheduleBlock {
   List<String> allowedFiles; // whitelisted file hints
   bool isCompleted;
 
+  int? trackedFrom;
+  int? pausedAt;
+  int pausedMs = 0;
+  String get sessionKey => '${id}_${start.millisecondsSinceEpoch}';
+
+  void copyProgress(ScheduleBlock other) {
+    paused = other.paused;
+    pausedAt = other.pausedAt;
+    pausedMs = other.pausedMs;
+    trackedFrom = other.trackedFrom;
+  }
+
+  void pause(DateTime at) {
+    pausedAt ??= at.millisecondsSinceEpoch;
+    paused = true;
+  }
+
+  SessionReport result({DateTime? stop}) {
+    final from = trackedFrom ?? start.millisecondsSinceEpoch;
+    final until = (stop ?? end).millisecondsSinceEpoch;
+    final planned = end.millisecondsSinceEpoch - from;
+    final worked = (pausedAt ?? until) - from - pausedMs;
+    return SessionReport(sessionKey, title, until, planned, worked.clamp(0, planned), stop != null);
+  }
+
+  bool paused;
+  bool customApps;
+  String? iosSelection;
+  DateTime start = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime end = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get isBreak => blockType == 'break' || category.toLowerCase() == 'break';
+
+  bool contains(DateTime now) => !isCompleted && !now.isBefore(start) && now.isBefore(end);
+
+  String get dayLabel {
+    final now = DateTime.now();
+    if (DateUtils.isSameDay(start, now)) return 'Today';
+    if (DateUtils.isSameDay(start, DateTime(now.year, now.month, now.day + 1))) return 'Tomorrow';
+    return DateFormat('MMM d').format(start);
+  }
+
+  void resolve(DateTime now, {bool rollForward = false}) {
+    if (end.millisecondsSinceEpoch != 0) return;
+    final fmt = DateFormat('h:mm a', 'en_US');
+    final s = fmt.parse(startTime);
+    final e = fmt.parse(endTime);
+    DateTime on(DateTime t, int offset) => DateTime(now.year, now.month, now.day + offset, t.hour, t.minute);
+    start = on(s, 0);
+    end = on(e, 0);
+    if (end == start) throw const FormatException('Empty focus window');
+    final overnight = end.isBefore(start);
+    if (overnight) end = on(e, 1);
+    if (rollForward && !end.isAfter(now)) {
+      start = on(s, 1);
+      end = on(e, 1);
+    }
+  }
+
+  void begin(DateTime clock) {
+    if (!contains(clock)) {
+      final duration = end.difference(start);
+      trackedFrom = null;
+      pausedAt = null;
+      pausedMs = 0;
+      start = clock;
+      end = clock.add(duration);
+      final fmt = DateFormat('h:mm a', 'en_US');
+      startTime = fmt.format(start);
+      endTime = fmt.format(end);
+    }
+    if (pausedAt != null) pausedMs += clock.millisecondsSinceEpoch - pausedAt!;
+    pausedAt = null;
+    paused = false;
+    isCompleted = false;
+  }
+
   ScheduleBlock({
     required this.id,
     required this.title,
@@ -42,12 +149,23 @@ class ScheduleBlock {
     this.allowedWebsites = const [],
     this.allowedFiles = const [],
     this.isCompleted = false,
+    this.paused = false,
+    this.customApps = false,
+    this.iosSelection,
   });
 
   bool get isLaptopStrict => deviceMode == 'laptop_strict';
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'startMs': start.millisecondsSinceEpoch,
+        'endMs': end.millisecondsSinceEpoch,
+        'paused': paused,
+        'trackedFrom': trackedFrom,
+        'pausedAt': pausedAt,
+        'pausedMs': pausedMs,
+        'customApps': customApps,
+        'iosSelection': iosSelection,
         'title': title,
         'category': category,
         'startTime': startTime,
@@ -67,6 +185,10 @@ class ScheduleBlock {
 
   factory ScheduleBlock.fromJson(Map<String, dynamic> j) => ScheduleBlock(
         id: j['id'],
+        paused: j['paused'] ?? false,
+        iosSelection: j['iosSelection'],
+        customApps:
+            j['customApps'] ?? (j['source'] == 'local' && (j['blockedApps'] as List? ?? []).isNotEmpty),
         title: j['title'],
         category: j['category'] ?? 'Deep Work',
         startTime: j['startTime'],
@@ -82,332 +204,310 @@ class ScheduleBlock {
         allowedWebsites: List<String>.from(j['allowedWebsites'] ?? []),
         allowedFiles: List<String>.from(j['allowedFiles'] ?? []),
         isCompleted: j['isCompleted'] ?? false,
-      );
+      )
+        ..trackedFrom = j['trackedFrom']
+        ..pausedAt = j['pausedAt']
+        ..pausedMs = j['pausedMs'] ?? 0
+        ..start = DateTime.fromMillisecondsSinceEpoch(j['startMs'] ?? 0)
+        ..end = DateTime.fromMillisecondsSinceEpoch(j['endMs'] ?? 0);
 }
 
 class ScheduleProvider extends ChangeNotifier {
-  List<ScheduleBlock> _blocks = [];
-  Timer? _ticker;
-  static const MethodChannel _alarmChannel = MethodChannel('com.sdes.focus/alarm');
-  static const MethodChannel _bootChannel = MethodChannel('com.sdes.focus/boot');
-  final FlutterLocalNotificationsPlugin _notifs = FlutterLocalNotificationsPlugin();
-  bool _notifsReady = false;
-
+  static const _channel = MethodChannel('com.sdes.focus/blocker');
+  final List<ScheduleBlock> _blocks = [];
   List<ScheduleBlock> get blocks => List.unmodifiable(_blocks);
+  SettingsProvider? _settings;
+  Timer? _boundary;
+  String? _published;
+  String? warning;
+  int _revision = 0;
+  bool _disposed = false;
 
-  /// User's own strict whitelist, used for local blocks with no explicit phone whitelist.
-  List<String> defaultAllowed = const [];
+  void Function(SessionReport)? onReport;
+  final List<SessionReport> _reports = [];
+  List<SessionReport> get reports => List.unmodifiable(_reports);
 
-  /// Returns the currently active focus block or the next upcoming focus block.
-  ScheduleBlock? activeOrNextFocusBlock() {
-    final candidates = _blocks.where((b) => !b.isCompleted && b.blockType != 'break').toList();
-    if (candidates.isEmpty) return null;
-    final now = DateTime.now();
-    final fmt = DateFormat('h:mm a');
-    for (final b in candidates) {
+  void _record(SessionReport report) {
+    if (_reports.any((r) => r.key == report.key)) return;
+    _reports.add(report);
+    if (DateTime.now().millisecondsSinceEpoch - report.end < 5000) onReport?.call(report);
+    _reports.sort((a, b) => b.end.compareTo(a.end));
+    if (_reports.length > 30) _reports.removeLast();
+  }
+
+  Future<void> _storeReports(SharedPreferences prefs) async {
+    final pending = _reports.where((r) => r.attempts == null).toList();
+    if (pending.isNotEmpty && defaultTargetPlatform == TargetPlatform.android) {
       try {
-        final s = fmt.parse(b.startTime);
-        final e = fmt.parse(b.endTime);
-        final startDt = DateTime(now.year, now.month, now.day, s.hour, s.minute);
-        var endDt = DateTime(now.year, now.month, now.day, e.hour, e.minute);
-        if (!endDt.isAfter(startDt)) endDt = endDt.add(const Duration(days: 1));
-        if (!now.isBefore(startDt) && now.isBefore(endDt)) return b;
-      } catch (_) {}
-    }
-    return candidates.first;
-  }
-
-  /// Duration for starting [b]: remaining minutes if currently inside its window, else full length.
-  Duration durationForBlock(ScheduleBlock b) {
-    try {
-      final fmt = DateFormat('h:mm a');
-      final now = DateTime.now();
-      final s = fmt.parse(b.startTime);
-      final e = fmt.parse(b.endTime);
-      final startDt = DateTime(now.year, now.month, now.day, s.hour, s.minute);
-      var endDt = DateTime(now.year, now.month, now.day, e.hour, e.minute);
-      if (!endDt.isAfter(startDt)) endDt = endDt.add(const Duration(days: 1));
-      if (!now.isBefore(startDt) && now.isBefore(endDt)) {
-        final rem = endDt.difference(now);
-        return rem.inSeconds > 30 ? rem : const Duration(minutes: 1);
+        final counts = await _channel.invokeMapMethod<String, int>(
+            'sessionAttempts', pending.map((r) => r.key).toList());
+        if (counts != null && !_disposed) {
+          for (final r in pending) {
+            final index = _reports.indexOf(r);
+            if (index >= 0)
+              _reports[index] =
+                  SessionReport(r.key, r.title, r.end, r.planned, r.focused, r.stopped, counts[r.key] ?? 0);
+          }
+          notifyListeners();
+        }
+      } on PlatformException catch (error) {
+        debugPrint('Could not load blocked attempts: $error');
+      } on MissingPluginException {
+        // Timed reports remain available without Android usage data.
       }
-      final full = endDt.difference(startDt);
-      return full.inMinutes >= 1 ? full : const Duration(minutes: 25);
-    } catch (_) {
-      return const Duration(minutes: 25);
     }
+    await prefs.setStringList('focus_reports', _reports.map((r) => jsonEncode(r.toJson())).toList());
   }
 
-  /// Phone packages allowed while this block runs (empty => everything non-system is locked).
+  Future<void> init({SettingsProvider? settings}) async {
+    _settings = settings;
+    final prefs = await SharedPreferences.getInstance();
+    for (final raw in prefs.getStringList('focus_reports') ?? <String>[]) {
+      _record(SessionReport.fromJson(jsonDecode(raw)));
+    }
+    for (final raw in prefs.getStringList('schedule_blocks') ?? <String>[]) {
+      try {
+        final b = ScheduleBlock.fromJson(jsonDecode(raw));
+        b.resolve(DateTime.now());
+        _blocks.add(b);
+      } on FormatException catch (error) {
+        debugPrint('Invalid schedule: $error');
+      }
+    }
+    settings?.addListener(_rulesChanged);
+    await _changed();
+  }
+
+  void _rulesChanged() {
+    unawaited(_publish());
+    notifyListeners();
+  }
+
+  // The schedule is a collection of one-shot intervals, earliest first.
+  // For overlaps, the most recently started session owns the timer.
+  ScheduleBlock? current(DateTime now) =>
+      _blocks.reversed.where((b) => b.contains(now) && !b.isBreak).firstOrNull;
+
+  ScheduleBlock? activeOrNextFocusBlock() {
+    final now = DateTime.now();
+    return current(now) ??
+        _blocks.where((b) => !b.isCompleted && !b.isBreak && b.start.isAfter(now)).firstOrNull;
+  }
+
+  Duration durationForBlock(ScheduleBlock b) {
+    final now = DateTime.now();
+    if (b.isCompleted || !b.end.isAfter(now)) return Duration.zero;
+    return b.end.difference(now.isBefore(b.start) ? b.start : now);
+  }
+
+  bool blocksAll(ScheduleBlock b) =>
+      b.isLaptopStrict ||
+      (!b.customApps && (b.mobileAllowedApps.isNotEmpty || (_settings?.blockAllDuringFocus ?? false)));
+
+  List<String> appsFor(ScheduleBlock b) =>
+      b.customApps && !b.isLaptopStrict ? b.blockedApps : _settings?.activeBlockedPackages ?? const [];
+
   List<String> allowedFor(ScheduleBlock b) {
     if (b.isLaptopStrict) return const [];
     if (b.mobileAllowedApps.isNotEmpty) return b.mobileAllowedApps;
-    return defaultAllowed;
+    return _settings?.allowedDuringFocusPackages ?? const [];
   }
 
-  Future<void> init() async {
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const ios = DarwinInitializationSettings();
-    await _notifs.initialize(const InitializationSettings(android: android, iOS: ios));
-    _notifsReady = true;
-    await _load();
-    _startTicker();
-    await rearmAllAlarms();
-  }
+  Map<String, dynamic> plan(DateTime now) => {
+        'always': _settings?.alwaysBlockedPackages ?? const <String>[],
+        'reports': [
+          if (_reports.isNotEmpty) _reports.first.toJson(),
+          for (final b in _blocks)
+            if (!b.isCompleted && !b.isBreak && b.end.isAfter(now)) b.result().toJson(),
+        ],
+        'windows': [
+          for (final b in _blocks)
+            if (!b.isCompleted && !b.isBreak && !b.paused && b.end.isAfter(now))
+              {
+                'id': b.id,
+                'title': b.title,
+                'start': b.start.millisecondsSinceEpoch,
+                'end': b.end.millisecondsSinceEpoch,
+                'blockAll': blocksAll(b),
+                'allowed': blocksAll(b) ? allowedFor(b) : const <String>[],
+                'apps': blocksAll(b) ? const <String>[] : appsFor(b),
+                'selection': b.iosSelection,
+              }
+        ],
+      };
 
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList('schedule_blocks') ?? [];
-    _blocks = raw.map((s) => ScheduleBlock.fromJson(jsonDecode(s))).toList();
-    _blocks.sort((a, b) => _parseMinutes(a.startTime).compareTo(_parseMinutes(b.startTime)));
-    notifyListeners();
-  }
-
-  Future<void> _save() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
-      'schedule_blocks',
-      _blocks.map((b) => jsonEncode(b.toJson())).toList(),
-    );
-  }
-
-  int _parseMinutes(String t) {
+  Future<void> _publish() async {
+    final raw = jsonEncode(plan(DateTime.now()));
+    if (_published == raw) return;
+    _published = raw;
+    final revision = ++_revision;
+    String? message;
     try {
-      final parsed = DateFormat('h:mm a').parse(t);
-      return parsed.hour * 60 + parsed.minute;
-    } catch (_) {
-      return 0;
+      message = await _channel.invokeMethod<String>('replacePlan', raw);
+    } on PlatformException catch (error) {
+      message = error.message ?? 'Check your focus permissions and try again.';
+    } on MissingPluginException {
+      message = 'App blocking is unavailable on this device.';
     }
-  }
-
-  void _startTicker() {
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _checkGracePeriods());
-  }
-
-  void _checkGracePeriods() {
-    final now = DateTime.now();
-    final fmt = DateFormat('h:mm a');
-    for (final b in _blocks) {
-      if (b.isCompleted) continue;
-      try {
-        final start = fmt.parse(b.startTime);
-        final end = fmt.parse(b.endTime);
-        final startDt = DateTime(now.year, now.month, now.day, start.hour, start.minute);
-        final endDt = DateTime(now.year, now.month, now.day, end.hour, end.minute);
-        final diffToStart = startDt.difference(now).inMinutes;
-        final diffToEnd = endDt.difference(now).inMinutes;
-
-        if (diffToStart >= 4 && diffToStart <= 5) {
-          _sendNotif(
-            'sdes_grace_start_${b.id}',
-            'Starting Soon: ${b.title}',
-            'Your focus session starts in 5 minutes. Prepare yourself!',
-            SDESNotifChannel.schedule,
-          );
-        }
-        if (diffToEnd >= 4 && diffToEnd <= 5) {
-          _sendNotif(
-            'sdes_grace_end_${b.id}',
-            'Last 5 Minutes: ${b.title}',
-            'Last 5 minutes! Lock in and finish strong.',
-            SDESNotifChannel.schedule,
-          );
-        }
-        if (now.isAfter(endDt) && !b.isCompleted) {
-          b.isCompleted = true;
-          _save();
-          notifyListeners();
-        }
-      } catch (_) {}
-    }
-  }
-
-  Future<void> _sendNotif(
-    String tag,
-    String title,
-    String body,
-    SDESNotifChannel channel,
-  ) async {
-    if (!_notifsReady) return;
-    const androidDetails = AndroidNotificationDetails(
-      'sdes_schedule',
-      'SDES Schedule',
-      channelDescription: 'Schedule grace period alerts',
-      importance: Importance.high,
-      priority: Priority.high,
-      playSound: true,
-      enableVibration: true,
-    );
-    await _notifs.show(
-      tag.hashCode.abs() % 10000,
-      title,
-      body,
-      const NotificationDetails(android: androidDetails),
-    );
-  }
-
-  Future<void> addBlock(ScheduleBlock block) async {
-    _blocks.add(block);
-    await _scheduleAlarm(block);
-    _blocks.sort((a, x) => _parseMinutes(a.startTime).compareTo(_parseMinutes(x.startTime)));
-    await _save();
-    notifyListeners();
-  }
-
-  Future<void> updateBlock(ScheduleBlock block) async {
-    final idx = _blocks.indexWhere((x) => x.id == block.id);
-    if (idx >= 0) {
-      _blocks[idx] = block;
-      await _scheduleAlarm(block);
-      _blocks.sort((a, x) => _parseMinutes(a.startTime).compareTo(_parseMinutes(x.startTime)));
-      await _save();
+    if (revision != _revision || _disposed) return;
+    if (message != null) _published = null;
+    if (message != warning) {
+      warning = message;
       notifyListeners();
     }
   }
 
-  /// Merges blocks synced from SDES Desktop while preserving mobile-only local blocks.
-  Future<void> mergeDesktopSchedule(
-    List<DesktopSyncedBlock> desktopBlocks, {
-    List<String> defaultBlockedPackages = const [],
-  }) async {
-    final localOnly = _blocks.where((b) => b.source != 'desktop').toList();
-    final incoming = desktopBlocks.map((db) {
-      final isBreak = db.title.toLowerCase().contains('break') ||
-          db.title.toLowerCase().contains('lunch');
-      return ScheduleBlock(
+  Future<void> refresh() {
+    _published = null;
+    return _changed();
+  }
+
+  Future<void> _changed() async {
+    _boundary?.cancel();
+    final now = DateTime.now();
+    _blocks.sort((a, b) {
+      final order = a.start.compareTo(b.start);
+      return order == 0 ? a.id.compareTo(b.id) : order;
+    });
+    DateTime? next;
+    for (final b in _blocks) {
+      if (!b.isCompleted && !b.end.isAfter(now)) {
+        if (!b.isBreak && b.trackedFrom != null) _record(b.result());
+        b.isCompleted = true;
+      } else if (!b.isCompleted) {
+        b.trackedFrom ??= (now.isBefore(b.start) ? b.start : now).millisecondsSinceEpoch;
+      }
+      if (b.isCompleted) continue;
+      final at = b.start.isAfter(now) ? b.start : b.end;
+      if (next == null || at.isBefore(next)) next = at;
+    }
+    if (next != null) _boundary = Timer(next.difference(now), refresh);
+    final native = _publish();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('schedule_blocks', _blocks.map((b) => jsonEncode(b.toJson())).toList());
+    await native;
+    await _storeReports(prefs);
+  }
+
+  Future<void> addBlock(ScheduleBlock block, {bool now = false}) {
+    final clock = DateTime.now();
+    block.resolve(clock, rollForward: true);
+    if (now && !block.isBreak) block.begin(clock);
+    _blocks.removeWhere((b) => b.id == block.id);
+    _blocks.add(block);
+    return _changed();
+  }
+
+  Future<void> updateBlock(ScheduleBlock block) => addBlock(block);
+
+  Future<void> startNow(ScheduleBlock b) {
+    b.begin(DateTime.now());
+    return _changed();
+  }
+
+  Future<void> pauseCurrent() {
+    final now = DateTime.now();
+    for (final b in _blocks.where((b) => b.contains(now) && !b.isBreak)) {
+      b.pause(now);
+    }
+    return _changed();
+  }
+
+  Future<void> stopCurrent() {
+    final now = DateTime.now();
+    for (final b in _blocks.where((b) => b.contains(now) && !b.isBreak)) {
+      _record(b.result(stop: now));
+      b.isCompleted = true;
+      b.paused = false;
+    }
+    return _changed();
+  }
+
+  Future<void> syncDesktop(DesktopSyncSnapshot snap) async {
+    final now = DateTime.now();
+    final previous = {for (final b in _blocks.where((b) => b.source == 'desktop')) b.id: b};
+    final incoming = <ScheduleBlock>[];
+    for (final db in snap.todaySchedule) {
+      final isBreak = RegExp('break|lunch', caseSensitive: false).hasMatch(db.title);
+      final b = ScheduleBlock(
         id: db.id,
         title: db.title,
-        category: isBreak ? 'Break' : (db.deviceMode == 'laptop_strict' ? 'Laptop Focus' : 'Deep Work'),
+        category: isBreak ? 'Break' : 'Deep Work',
         startTime: db.startTime12h,
         endTime: db.endTime12h,
-        color: isBreak ? 'amber' : (db.deviceMode == 'laptop_strict' ? 'cyan' : 'violet'),
         blockType: isBreak ? 'break' : 'focus',
         source: 'desktop',
         deviceMode: db.deviceMode,
-        blockedApps: isBreak ? const [] : defaultBlockedPackages,
         allowedApps: db.allowedApps,
         mobileAllowedApps: db.mobileAllowedApps,
         allowedWebsites: db.allowedWebsites,
         isCompleted: db.isCompleted,
-      );
-    }).toList();
-
-    // Avoid duplicate re-writes if desktop payload hasn't changed
-    final merged = [...localOnly, ...incoming];
-    merged.sort((a, b) => _parseMinutes(a.startTime).compareTo(_parseMinutes(b.startTime)));
-
-    final oldSig = _blocks.map((b) => '${b.id}|${b.title}|${b.startTime}|${b.endTime}|${b.isCompleted}|${b.deviceMode}|${b.mobileAllowedApps.join(',')}').join(';');
-    final newSig = merged.map((b) => '${b.id}|${b.title}|${b.startTime}|${b.endTime}|${b.isCompleted}|${b.deviceMode}|${b.mobileAllowedApps.join(',')}').join(';');
-    if (oldSig == newSig) return;
-
-    _blocks = merged;
-    await _save();
-    for (final b in incoming) {
-      if (!b.isCompleted && b.blockType != 'break') {
-        await _scheduleAlarm(b);
+      )..resolve(now);
+      final old = previous[b.id];
+      if (old != null && old.start == b.start && old.end == b.end) {
+        b.isCompleted = b.isCompleted || old.isCompleted;
+        b.copyProgress(old);
       }
+      incoming.add(b);
     }
-    notifyListeners();
-  }
-
-  /// Imports blocks generated by the 5-LLM External AI Bridge.
-  Future<void> importAiBlocks(
-    List<ScheduleBlock> aiBlocks, {
-    bool replaceToday = true,
-  }) async {
-    if (replaceToday) {
-      for (final existing in _blocks) {
-        await _cancelAlarm(existing.id);
-      }
-      _blocks.clear();
-    }
-    for (final b in aiBlocks) {
-      _blocks.add(b);
-      if (b.blockType != 'break') {
-        await _scheduleAlarm(b);
-      }
-    }
-    _blocks.sort((a, x) => _parseMinutes(a.startTime).compareTo(_parseMinutes(x.startTime)));
-    await _save();
-    notifyListeners();
-  }
-
-  Future<void> _scheduleAlarm(ScheduleBlock block) async {
-    try {
+    if (snap.isActive) {
+      final id = 'live_${snap.scheduleId}_${snap.startedAt ?? snap.endTimeMs ?? snap.taskName}';
+      final old = previous[id];
+      final end = snap.endTimeMs != null
+          ? DateTime.fromMillisecondsSinceEpoch(snap.endTimeMs!)
+          : old?.end ?? now.add(const Duration(minutes: 45));
+      final start = old?.start ?? now;
       final fmt = DateFormat('h:mm a');
-      final startTime = fmt.parse(block.startTime);
-      final now = DateTime.now();
-      var scheduledTime = DateTime(now.year, now.month, now.day, startTime.hour, startTime.minute);
-      if (scheduledTime.isBefore(now)) {
-        scheduledTime = scheduledTime.add(const Duration(days: 1));
-      }
-      await _alarmChannel.invokeMethod('scheduleExactAlarm', {
-        'timeMs': scheduledTime.millisecondsSinceEpoch,
-        'requestId': block.id,
-        'title': block.title,
-        'apps': block.blockedApps,
-        'blockAll': true,
-        'allowedApps': allowedFor(block),
-      });
-    } catch (e) {
-      debugPrint('Error scheduling alarm: $e');
+      incoming.add(ScheduleBlock(
+        id: id,
+        title: snap.taskName ?? 'Desktop focus',
+        category: 'Deep Work',
+        source: 'desktop',
+        startTime: fmt.format(start),
+        endTime: fmt.format(end),
+        deviceMode: snap.deviceMode,
+        mobileAllowedApps: snap.mobileAllowedApps,
+        isCompleted: old?.isCompleted ?? false,
+        paused: old?.paused ?? false,
+      )
+        ..start = start
+        ..end = end);
+      if (old != null) incoming.last.copyProgress(old);
     }
+    for (final b in incoming) {
+      if (b.end.isAfter(now))
+        b.trackedFrom ??= (now.isBefore(b.start) ? b.start : now).millisecondsSinceEpoch;
+      if (!b.end.isAfter(now)) b.isCompleted = true;
+    }
+    if (incoming.length == previous.length &&
+        incoming.every((b) => jsonEncode(b.toJson()) == jsonEncode(previous[b.id]?.toJson()))) return;
+    _blocks.removeWhere((b) => b.source == 'desktop');
+    _blocks.addAll(incoming);
+    await _changed();
   }
 
-  Future<void> rearmAllAlarms() async {
-    try {
-      await _bootChannel.invokeMethod('rearmAlarms');
-    } catch (e) {
-      debugPrint('ScheduleProvider: rearmAlarms failed: $e');
+  Future<void> importAiBlocks(List<ScheduleBlock> aiBlocks, {bool replaceToday = true}) {
+    if (replaceToday) _blocks.clear();
+    for (final b in aiBlocks) {
+      b.resolve(DateTime.now());
+      _blocks.add(b);
     }
+    return _changed();
   }
 
-  Future<void> stopFocusService() async {
-    try {
-      await _bootChannel.invokeMethod('stopFocusService');
-    } catch (e) {
-      debugPrint('ScheduleProvider: stopFocusService failed: $e');
-    }
-  }
-
-  Future<void> _cancelAlarm(String blockId) async {
-    try {
-      await _alarmChannel.invokeMethod('cancelAlarm', {'requestId': blockId});
-    } catch (e) {
-      debugPrint('Error cancelling alarm: $e');
-    }
-  }
-
-  Future<Map<String, dynamic>?> consumeAutoStart() async {
-    try {
-      final m = await _alarmChannel.invokeMethod<Map<dynamic, dynamic>>('consumeAutoStart');
-      if (m == null || m['blockId'] == null) return null;
-      return {
-        'blockId': m['blockId']?.toString() ?? '',
-        'title': m['title']?.toString() ?? 'Focus session',
-        'apps': (m['apps'] as List?)?.map((e) => e.toString()).toList() ?? <String>[],
-      };
-    } catch (e) {
-      debugPrint('Error consuming auto-start: $e');
-      return null;
-    }
-  }
-
-  Future<void> removeBlock(String id) async {
+  Future<void> removeBlock(String id) {
     _blocks.removeWhere((b) => b.id == id);
-    await _cancelAlarm(id);
-    await _save();
-    notifyListeners();
+    return _changed();
   }
 
-  Future<void> deleteBlock(String id) async => removeBlock(id);
+  Future<void> deleteBlock(String id) => removeBlock(id);
 
   @override
   void dispose() {
-    _ticker?.cancel();
+    _disposed = true;
+    _settings?.removeListener(_rulesChanged);
+    _boundary?.cancel();
     super.dispose();
   }
 }
-
-enum SDESNotifChannel { schedule, reminder, alarm }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// SDES Daylight Focus Design Tokens — airy, bright, high-contrast, zero muddy dark glass.
 class SDESColors {
@@ -79,7 +78,8 @@ class SDESFonts {
     double? letterSpacing,
     double? height,
   }) =>
-      GoogleFonts.plusJakartaSans(
+      TextStyle(
+        fontFamily: 'Inter',
         fontSize: size,
         fontWeight: weight,
         color: color,
@@ -93,7 +93,8 @@ class SDESFonts {
     Color color = SDESColors.textPrimary,
     double? height,
   }) =>
-      GoogleFonts.inter(
+      TextStyle(
+        fontFamily: 'Inter',
         fontSize: size,
         fontWeight: weight,
         color: color,
@@ -107,7 +108,8 @@ class SDESFonts {
     double? letterSpacing,
     double? height,
   }) =>
-      GoogleFonts.jetBrainsMono(
+      TextStyle(
+        fontFamily: 'Inter',
         fontSize: size,
         fontWeight: weight,
         color: color,
@@ -133,7 +135,8 @@ class SDESTheme {
         onSurface: SDESColors.textPrimary,
         onError: Colors.white,
       ),
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(
+      textTheme: base.textTheme.apply(
+        fontFamily: 'Inter',
         bodyColor: SDESColors.textPrimary,
         displayColor: SDESColors.textPrimary,
       ),
@@ -190,10 +193,8 @@ class SDESTheme {
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((s) => Colors.white),
-        trackColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected)
-                ? SDESColors.emerald
-                : const Color(0xFFCBD5E1)),
+        trackColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? SDESColors.emerald : const Color(0xFFCBD5E1)),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
       ),
     );

@@ -104,8 +104,7 @@ class ReminderModel {
         urgency: j['urgency'],
         isEnabled: j['isEnabled'],
         isRepeating: j['isRepeating'],
-        repeatDays:
-            List<bool>.from(j['repeatDays'] ?? List.filled(7, true)),
+        repeatDays: List<bool>.from(j['repeatDays'] ?? List.filled(7, true)),
         whatsGoodMessage: j['whatsGoodMessage'],
         notifType: j['notifType'] != null
             ? NotifType.values.firstWhere(
@@ -113,16 +112,13 @@ class ReminderModel {
                 orElse: () => NotifType.reminder,
               )
             : null,
-        notifColorValue: j['notifColorValue'] is int
-            ? j['notifColorValue'] as int
-            : null,
+        notifColorValue: j['notifColorValue'] is int ? j['notifColorValue'] as int : null,
       );
 }
 
 class ReminderProvider extends ChangeNotifier {
   List<ReminderModel> _reminders = [];
-  final FlutterLocalNotificationsPlugin _notifs =
-      FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _notifs = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
   bool _notificationsGranted = false;
   bool _exactAlarmsGranted = false;
@@ -134,7 +130,7 @@ class ReminderProvider extends ChangeNotifier {
 
   Future<void> init() async {
     if (_initialized) return;
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings('ic_focus');
     const ios = DarwinInitializationSettings();
     await _notifs.initialize(
       const InitializationSettings(android: android, iOS: ios),
@@ -147,7 +143,7 @@ class ReminderProvider extends ChangeNotifier {
     // Android 13+: must ask at runtime or notifications stay blocked
     // (this is the prompt the old build never showed).
     await requestPostNotifications();
-    await requestExactAlarms();
+    // Request special access from setup, after explaining the schedule.
     await _load();
     _initialized = true;
   }
@@ -156,8 +152,8 @@ class ReminderProvider extends ChangeNotifier {
   /// uses flutter_local_notifications' built-in request.
   Future<bool> requestPostNotifications() async {
     try {
-      final androidImpl = _notifs.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidImpl =
+          _notifs.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       final granted = await androidImpl?.requestNotificationsPermission();
       _notificationsGranted = granted ?? true;
     } catch (_) {
@@ -170,8 +166,8 @@ class ReminderProvider extends ChangeNotifier {
   /// Android 12+: exact alarms need a separate grant for on-time timers.
   Future<bool> requestExactAlarms() async {
     try {
-      final androidImpl = _notifs.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidImpl =
+          _notifs.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       final granted = await androidImpl?.requestExactAlarmsPermission();
       _exactAlarmsGranted = granted ?? true;
     } catch (_) {
@@ -184,15 +180,13 @@ class ReminderProvider extends ChangeNotifier {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getStringList('reminders') ?? [];
-    _reminders =
-        raw.map((s) => ReminderModel.fromJson(jsonDecode(s))).toList();
+    _reminders = raw.map((s) => ReminderModel.fromJson(jsonDecode(s))).toList();
     notifyListeners();
   }
 
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
-        'reminders', _reminders.map((r) => jsonEncode(r.toJson())).toList());
+    await prefs.setStringList('reminders', _reminders.map((r) => jsonEncode(r.toJson())).toList());
   }
 
   Future<void> addReminder(ReminderModel r) async {
@@ -268,33 +262,6 @@ class ReminderProvider extends ChangeNotifier {
     await addReminder(r);
   }
 
-  /// Immediate "session auto-started" announcement (not scheduled).
-  Future<void> announceAutoStart(String title, int appCount) async {
-    const androidDetails = AndroidNotificationDetails(
-      'sdes_schedule',
-      'SDES Schedule',
-      channelDescription: 'Schedule auto-start alerts',
-      importance: Importance.max,
-      priority: Priority.max,
-      playSound: true,
-      enableVibration: true,
-      // Tap notification → opens the app (flutter_local_notifications default)
-    );
-    const details = NotificationDetails(android: androidDetails);
-    final int notifId =
-        'autostart_${DateTime.now().millisecondsSinceEpoch}'.hashCode.abs() %
-            10000;
-    await _notifs.show(
-      notifId,
-      '🎯 Focus auto-started: $title',
-      appCount > 0
-          ? 'Blocking $appCount app${appCount == 1 ? '' : 's'}. Stay locked in.'
-          : 'Session is running. Stay locked in.',
-      details,
-      payload: 'focus_session',  // distinguishes tap source
-    );
-  }
-
   Future<void> deleteReminder(String id) async {
     final r = _reminders.firstWhere((r) => r.id == id);
     await _cancelNotif(r);
@@ -329,7 +296,7 @@ class ReminderProvider extends ChangeNotifier {
       title,
       r.message,
       details,
-      payload: 'reminder:${r.id}',  // tap-to-open with context
+      payload: 'reminder:${r.id}', // tap-to-open with context
     );
   }
 
