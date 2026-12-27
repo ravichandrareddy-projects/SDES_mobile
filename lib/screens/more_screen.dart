@@ -86,7 +86,7 @@ class MoreScreen extends StatelessWidget {
                         _MenuTile(
                           icon: Icons.bolt_rounded,
                           label: 'Ego',
-                          subtitle: 'Choose your guardian and preview its attack',
+                          subtitle: 'Choose Astra 3D or one of four 2D guardians',
                           color: SDESColors.violet,
                           onTap: () async {
                             try {

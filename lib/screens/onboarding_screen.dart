@@ -123,7 +123,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<Object?>(
+        canPop: _page == 0,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && _page > 0) {
+            _pager.previousPage(duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+          }
+        },
+        child: _buildPage(context),
+      );
+
+  Widget _buildPage(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFAF8FF),
       body: Container(
@@ -172,9 +182,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           height: 6,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            color: active || done
-                                ? SDESColors.ink
-                                : SDESColors.ink.withOpacity(0.18),
+                            color: active || done ? SDESColors.ink : SDESColors.ink.withOpacity(0.18),
                           ),
                         );
                       }),
@@ -223,9 +231,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         label: _page == 0
                             ? 'Get Started'
                             : (_page == 3
-                                ? (_useLaptop
-                                    ? 'Continue with Cloud Sync'
-                                    : 'Enter SDES (Mobile Mode)')
+                                ? (_useLaptop ? 'Continue with Cloud Sync' : 'Enter SDES (Mobile Mode)')
                                 : 'Continue'),
                         onTap: _advance,
                       ),
@@ -452,9 +458,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               color: mobileOnly ? const Color(0xFFF0FDF4) : const Color(0xFFF5F3FF),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: mobileOnly
-                    ? const Color(0xFFBBF7D0)
-                    : SDESColors.violet.withOpacity(0.28),
+                color: mobileOnly ? const Color(0xFFBBF7D0) : SDESColors.violet.withOpacity(0.28),
               ),
             ),
             child: Row(
@@ -517,12 +521,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             alignment: WrapAlignment.center,
             children: [
               if (mobileOnly)
-                _FloatingWhitePill(icon: Icons.smartphone_rounded, label: 'Mobile Solo', color: SDESColors.cyan)
+                _FloatingWhitePill(
+                    icon: Icons.smartphone_rounded, label: 'Mobile Solo', color: SDESColors.cyan)
               else ...[
                 _FloatingWhitePill(icon: Icons.wifi_rounded, label: 'Wi-Fi LAN Sync', color: SDESColors.cyan),
-                _FloatingWhitePill(icon: Icons.cloud_done_rounded, label: 'Cloud Account', color: SDESColors.violet),
+                _FloatingWhitePill(
+                    icon: Icons.cloud_done_rounded, label: 'Cloud Account', color: SDESColors.violet),
               ],
-              _FloatingWhitePill(icon: Icons.auto_awesome_rounded, label: '5 Free LLMs', color: SDESColors.emerald),
+              _FloatingWhitePill(
+                  icon: Icons.auto_awesome_rounded, label: '5 Free LLMs', color: SDESColors.emerald),
             ],
           ),
           const SizedBox(height: 16),
@@ -909,7 +916,8 @@ class _CloudSignInBottomSheetState extends State<_CloudSignInBottomSheet> {
                         filled: false,
                         border: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE2E8F0))),
                         enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE2E8F0))),
-                        focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: SDESColors.ink, width: 1.5)),
+                        focusedBorder:
+                            UnderlineInputBorder(borderSide: BorderSide(color: SDESColors.ink, width: 1.5)),
                       ),
                     ),
                   if (_isSignUp) const SizedBox(height: 12),
@@ -922,7 +930,8 @@ class _CloudSignInBottomSheetState extends State<_CloudSignInBottomSheet> {
                       filled: false,
                       border: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE2E8F0))),
                       enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE2E8F0))),
-                      focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: SDESColors.ink, width: 1.5)),
+                      focusedBorder:
+                          UnderlineInputBorder(borderSide: BorderSide(color: SDESColors.ink, width: 1.5)),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -934,10 +943,13 @@ class _CloudSignInBottomSheetState extends State<_CloudSignInBottomSheet> {
                       hintText: _isSignUp ? 'Create a Password' : 'Password',
                       filled: false,
                       border: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE2E8F0))),
-                      enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE2E8F0))),
-                      focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: SDESColors.ink, width: 1.5)),
+                      enabledBorder:
+                          const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE2E8F0))),
+                      focusedBorder: const UnderlineInputBorder(
+                          borderSide: BorderSide(color: SDESColors.ink, width: 1.5)),
                       suffixIcon: IconButton(
-                        icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 19),
+                        icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                            size: 19),
                         onPressed: () => setState(() => _obscure = !_obscure),
                       ),
                     ),
@@ -950,9 +962,7 @@ class _CloudSignInBottomSheetState extends State<_CloudSignInBottomSheet> {
                   SizedBox(
                     width: double.infinity,
                     child: SDESButton(
-                      label: cloud.authLoading
-                          ? 'Connecting…'
-                          : (_isSignUp ? 'Create Account' : 'Sign In'),
+                      label: cloud.authLoading ? 'Connecting…' : (_isSignUp ? 'Create Account' : 'Sign In'),
                       onTap: cloud.authLoading ? null : () => _submit(cloud),
                     ),
                   ),
@@ -960,9 +970,7 @@ class _CloudSignInBottomSheetState extends State<_CloudSignInBottomSheet> {
                   GestureDetector(
                     onTap: () => setState(() => _isSignUp = !_isSignUp),
                     child: Text(
-                      _isSignUp
-                          ? 'Already have an account? Sign in'
-                          : 'Need a new SDES account? Create one',
+                      _isSignUp ? 'Already have an account? Sign in' : 'Need a new SDES account? Create one',
                       style: SDESFonts.body(
                         size: 13.5,
                         weight: FontWeight.w700,
@@ -1040,8 +1048,7 @@ class _SelectableDeviceCard extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: (selected ? accent : const Color(0xFF0F172A))
-                  .withOpacity(selected ? 0.12 : 0.05),
+              color: (selected ? accent : const Color(0xFF0F172A)).withOpacity(selected ? 0.12 : 0.05),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),

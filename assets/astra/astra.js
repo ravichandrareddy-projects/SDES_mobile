@@ -165,30 +165,63 @@
   hoop(weapon,gold,.141,.029,.787,0,0);
   gem(weapon,cyan,.787,0,.044,.1,.134,.044);
 
-  // Both halves retain the tile's original UVs after separation.
+  // Each plate shares the original tile's UVs. The two cuts light up in the
+  // same order as the blade sweeps before the third strike releases the pieces.
   const target=node(stage,1.005,.04,.18);
   const screen=lit(0xffffff);
   const badge=document.createElement('canvas');
   badge.width=badge.height=256;
   const paint=badge.getContext('2d');
-  paint.fillStyle='#0c1029';paint.fillRect(0,0,256,256);
+  function backing(){
+    paint.fillStyle='#171431';paint.fillRect(0,0,256,256);
+  }
+  backing();
   paint.fillStyle='#83fff3';paint.font='bold 150px sans-serif';
   paint.textAlign='center'; paint.fillText('S',128,180);
   screen.map=new T.CanvasTexture(badge);screen.map.colorSpace=T.SRGBColorSpace;
-  const halves=[];
-  for(const s of [-1,1]){
-    const points=s===1?[[-.42,-.26],[.42,.26],[.42,.35],[.35,.42],[-.35,.42],[-.42,.35]]:
-      [[-.42,-.26],[-.42,-.35],[-.35,-.42],[.35,-.42],[.42,-.35],[.42,.26]];
+  const parts=[];
+  const rimMaterial=new T.LineBasicMaterial({color:0xb6afff});
+  const perimeter=[
+    [[.42,-.26],[.42,.26]],
+    [[.42,.26],[.42,.35],[.35,.42],[-.35,.42],[-.42,.35],[-.42,.26]],
+    [[-.42,.26],[-.42,-.26]],
+    [[-.42,-.26],[-.42,-.35],[-.35,-.42],[.35,-.42],[.42,-.35],[.42,-.26]],
+  ];
+  for(const [i,edge] of perimeter.entries()){
+    const points=[[0,0],...edge];
     const part=node(target);
-    shape(part,armor,points,.144);
+    const dx=cos(i*PI/2),dy=sin(i*PI/2);
+    const plate=node(part,-.22*dx,-.22*dy);
+    shape(plate,armor,points,.144);
     const g=new T.ShapeGeometry(new T.Shape(points.map(([x,y])=>new T.Vector2(x,y))));
     const {uv,position}=g.attributes;
-    for(let i=0;i<uv.count;i++)uv.setXY(i,position.getX(i)/.84+.5,position.getY(i)/.84+.5);
-    mesh(part,g,screen,0,0,.087);
-    const rim=points.map(([x,y])=>V(x,y,.091));
-    part.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(rim),new T.LineBasicMaterial({color:0x9389fb})));
-    halves.push({s,part});
+    for(let j=0;j<uv.count;j++)uv.setXY(j,position.getX(j)/.84+.5,position.getY(j)/.84+.5);
+    mesh(plate,g,screen,0,0,.087);
+    const rim=edge.map(([x,y])=>V(x,y,.091));
+    plate.add(new T.Line(new T.BufferGeometry().setFromPoints(rim),rimMaterial));
+    parts.push({part,dx,dy,i});
   }
+  const seams=[.554,-.554].map(angle=>{
+    const seam=mesh(target,unitBlock,cyan,0,0,.096,.98,.017,.006);
+    seam.rotation.z=angle;
+    return seam;
+  });
+  const seal=node(stage,1.26,.19,.18);
+  hoop(seal,cyan,.312,.022,0,0,0);
+  hoop(seal,lilac,.365,.007,0,0,-.015);
+  const left=V(-.158,.005,0),mid=V(-.045,-.106,0),right=V(.176,.112,0);
+  align(mesh(seal,unitRod,cyan),left,mid,.033);
+  align(mesh(seal,unitRod,cyan),mid,right,.033);
+  ball(seal,cyan,mid.x,mid.y,0,.033,.033,.033);
+  const crown=node(crest,0,.686,0);
+  for(let i=0;i<5;i++){
+    const a=i*tau/5;
+    gem(crown,amber,.27*cos(a),.04,.27*sin(a),.065,.13,.065);
+  }
+  crown.visible=false;
+  const stars=Array.from({length:9},()=>gem(stage,amber));
+  const rift=gem(stage,lilac,1,.04,.69);
+  let starTrail=false,riftStrike=false;
   const shards=[];
   for(let i=0;i<24;i++) shards.push(gem(stage,[cyan,amber,lilac][i%3]));
   const slash=gem(stage,cyan);
@@ -267,13 +300,35 @@
     const elapsed=t-impactTimes[index];
     const f=Math.min(1,Math.max(0,elapsed/.405));
     const hit=elapsed>=0?(1-f)**2:0;
-    const split=ease(2.238,2.89);
+    const split=ease(2.238,2.83);
+    target.visible=split<1;
     target.position.set(1.005+.155*hit,.04+.032*sin(3*t),.18-.12*hit);
     target.rotation.set(-.085-hit*.33,-.18+hit*.58,-.045+hit*.28);
-    for(const {s,part} of halves) {
-      part.position.set(-.15*s*split,.222*s*split,s*.14*split);
-      part.rotation.set(.29*s*split,-.19*s*split,.116*split*s);
+    seams.forEach((line,i)=>{
+      line.visible=t>=impactTimes[i] && split<.005;
+      line.scale.y=.012+.028*hit;
+    });
+    for(const {part,dx,dy,i} of parts){
+      const side=i%2?1:-1;
+      const push=.22+split*(.37+.04*i);
+      part.position.set(dx*push,dy*push+.16*sin(split*PI)-.34*split*split,side*.43*split);
+      part.rotation.set(-dy*split*1.98,dx*split*1.67,side*split*.93);
+      part.scale.setScalar(1-smooth(.38,1,split));
     }
+    const lock=ease(2.64,2.98);
+    seal.visible=lock>0;
+    seal.scale.setScalar(lock+.21*sin(lock*PI));
+    seal.rotation.y=(1-lock)*PI;
+    rift.visible=riftStrike && index===2 && hit>0;
+    rift.rotation.z=-.67;
+    rift.scale.set(.94,.042*hit,.02*hit);
+    stars.forEach((star,i)=>{
+      star.visible=starTrail && hit>0;
+      const angle=(i-4)*.195+index*.33-.28;
+      star.position.set(.03+.84*cos(angle),.12+.88*sin(angle),.73);
+      star.rotation.z=t*5+i;
+      star.scale.set(.035*hit,.085*hit,.026*hit);
+    });
     impactLight.intensity=hit*2.7;
     slash.visible=hit>.12;
     slash.position.set(1,.04,.63);
@@ -308,7 +363,7 @@
     if(previous) time=Math.min(duration,time+Math.min(.055,(stamp-previous)/1000)*rate);
     previous=stamp;
     pose(time);
-    if(time>=duration){stop();return;}
+    if(time>=duration){stop();send('finished');return;}
     if(stamp-reportTime>75){send('playing:'+time.toFixed(3));reportTime=stamp;}
     frame=requestAnimationFrame(tick);
   }
@@ -335,10 +390,24 @@
     speed(next){rate=next;},
     reset(){yaw=0;pitch=.135;view();pose(time);},
     seek(seconds){stop();time=Math.max(0,Math.min(duration,seconds));pose(time);send('paused:'+time.toFixed(3));},
-    logo(url){
+    logo(url,loaded){
       const image=new Image();
-      image.onload=()=>{paint.drawImage(image,0,0,256,256);screen.map.needsUpdate=true;pose(time);};
+      image.onload=()=>{
+        backing();
+        paint.drawImage(image,0,0,256,256);
+        screen.map.needsUpdate=true;
+        pose(time);
+        loaded?.();
+      };
+      image.onerror=()=>send('failed');
       image.src=url;
+    },
+    equip(url,withCrown,withSparks,withRift){
+      document.body.classList.add('shield');
+      crown.visible=withCrown;
+      starTrail=withSparks;
+      riftStrike=withRift;
+      this.logo(url,()=>send('equipped'));
     },
   };
   addEventListener('resize',resize);

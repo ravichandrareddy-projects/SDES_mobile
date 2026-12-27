@@ -4,13 +4,13 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.view.View
 import android.view.animation.LinearInterpolator
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, var motion: Boolean) : View(ctx) {
+internal class EgoScene(ctx: Context, private val icon: Drawable, val ego: Ego, var motion: Boolean, private val finish: () -> Unit) : View(ctx) {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val dark = 0xff15132f.toInt()
     private val bone = 0xfffaf6e7.toInt()
@@ -26,29 +26,24 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
     private val animation = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 2250
         interpolator = LinearInterpolator()
-        addUpdateListener { t = it.animatedValue as Float; invalidate() }
+        addUpdateListener {
+            t = it.animatedValue as Float
+            if (t >= .92f) finish()
+            invalidate()
+        }
     }
 
     init {
         icon.setBounds(-36, -36, 36, 36)
-        setOnClickListener { if (!animation.isRunning) play() }
     }
-
-    fun canAnimate() = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
 
     fun play() {
         animation.cancel()
-        isClickable = motion && canAnimate()
-        contentDescription = ego.title + if (isClickable) ". Tap to replay " + ego.move else ""
-        t = if (isClickable) 0f else 1f
-        if (isClickable && isAttachedToWindow) animation.start()
+        t = if (motion) 0f else 1f
+        if (motion) animation.start() else finish()
         invalidate()
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        play()
-    }
     override fun onDetachedFromWindow() {
         animation.cancel()
         super.onDetachedFromWindow()
@@ -67,23 +62,14 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
         c.drawCircle(0f, 0f, 98f, ink)
         val enter = ease(0f,.22f)
         val swing = ease(.21f,.38f) - ease(.42f,.59f) + ease(.64f,.83f)
-        val split = ease(.734f,.99f)
+        val split = ease(.734f,.92f)
         val hit = when {
             t < .30f -> 0f
             t < .51f -> 1f - ease(.30f,.44f)
             t < .734f -> 1f - ease(.51f,.65f)
             else -> 1f - ease(.734f,.99f)
         }
-        for (i in halves.indices) {
-            val side = i * 2 - 1
-            c.save()
-            c.translate(71f + split * 13 * side + hit*7, -7f + split * 23 * side)
-            c.rotate(-14 * side * split + hit*9)
-            c.scale(1f - hit*.12f, 1f - hit*.12f)
-            c.clipPath(halves[i])
-            icon.draw(c)
-            c.restore()
-        }
+        breakTile(c, split, hit)
 
         c.saveLayerAlpha(-150f,-110f,150f,110f,(255*enter).toInt())
         val size = .28f + .72f*enter
@@ -107,6 +93,7 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
             Ego.KITSUNE -> stars(c)
             Ego.VOLT -> lightning(c)
             Ego.NOVA -> orbit(c)
+            Ego.ASTRA -> Unit
         }
         c.restore()
         if ("sparks" in effects && enter > 0f) {
@@ -126,7 +113,7 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
             }
             c.restore()
         }
-        if ("rift" in effects && split > 0f) {
+        if ("rift" in effects && split > 0f && split < 1f) {
             c.save()
             c.translate(71f, -7f)
             c.rotate(38f)
@@ -139,20 +126,141 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
             c.drawLine(-length,0f,length,0f,ink)
             c.restore()
         }
-        if (hit > 0f) {
-            c.save()
-            c.translate(71f, -7f)
-            ink.color = mint
-            ink.alpha = (255 * hit).toInt()
-            ink.strokeWidth = 4f
-            c.rotate(if (t >= .51f && t < .734f) 34f else -34f)
-            c.drawLine(-51f,0f,54f,0f,ink)
-            for (i in 0..7) {
-                c.rotate(45f)
-                c.drawLine(58f-26*hit,0f,60f-11*hit,0f,ink)
-            }
-            c.restore()
+        confirmation(c)
+    }
+
+    // Every wedge uses the same adjoining cut as its neighbour. They form the
+    // unbroken app at rest and carry its actual pixels away on the last beat.
+    private class Fragment(val path: Path, val seam: Path, val dx: Float, val dy: Float)
+    private fun fragments(): List<Fragment> {
+        val count = when (ego) {
+            Ego.REAPER -> 4
+            Ego.KITSUNE -> 6
+            Ego.VOLT -> 8
+            else -> 10
         }
+        val step = 2f * Math.PI.toFloat() / count
+        val origin = if (ego == Ego.VOLT) -.28f else -.59f
+        fun angle(i: Int) = origin + (i % count) * step
+        fun Path.point(i: Int, distance: Float, skew: Float = 0f) {
+            val a = angle(i) + skew
+            lineTo(cos(a)*distance, sin(a)*distance)
+        }
+        fun Path.cut(i: Int, inward: Boolean) {
+            if (!inward) moveTo(0f, 0f)
+            if (ego == Ego.VOLT) {
+                point(i, if (inward) 24f else 14f, if (inward) -.14f else .23f)
+                point(i, if (inward) 14f else 24f, if (inward) .23f else -.14f)
+            }
+            if (inward) lineTo(0f, 0f) else point(i, 84f)
+        }
+        return List(count) { i ->
+            val wedge = Path().apply {
+                cut(i, false)
+                point(i+1, 84f)
+                cut(i+1, true)
+                close()
+            }
+            val seam = Path().apply { cut(i, false) }
+            val a = angle(i) + step/2
+            Fragment(wedge, seam, cos(a), sin(a))
+        }
+    }
+    private val pieces = fragments()
+    private val tick = Path().apply {
+        moveTo(-13f,0f)
+        lineTo(-4f,9f)
+        lineTo(14f,-10f)
+    }
+
+    private fun breakTile(c: Canvas, split: Float, hit: Float) {
+        c.save()
+        c.translate(71f, -7f)
+        val charge = ease(.51f,.71f) - ease(.71f,.785f)
+        val pull = if (ego == Ego.NOVA) .28f*charge else 0f
+        c.save()
+        c.translate(7f*hit, -3f*hit)
+        c.rotate(hit*8f)
+        val size = 1f - hit*.09f - pull
+        c.scale(size, size)
+        if (split == 0f) icon.draw(c)
+        if (t >= .30f && split < 1f) {
+            for ((i, piece) in pieces.withIndex()) {
+                c.save()
+                val side = if (i%2 == 0) 1 else -1
+                val drift = split * (32f + i%3 * 7f)
+                when (ego) {
+                    Ego.REAPER -> c.translate(piece.dx*drift, piece.dy*drift + split*split*22f)
+                    Ego.VOLT -> c.translate(piece.dx*drift + side*hit*4f*sin(t*180), piece.dy*drift)
+                    Ego.KITSUNE -> {
+                        c.rotate(split*67f)
+                        c.translate(piece.dx*drift, piece.dy*drift)
+                    }
+                    else -> {
+                        c.rotate(split*135f)
+                        c.translate(piece.dx*drift*(1f-split)*2, piece.dy*drift*(1f-split)*2)
+                    }
+                }
+                c.rotate(side*split*29f, piece.dx*20, piece.dy*20)
+                c.scale(1f-split*split,1f-split*split,piece.dx*20,piece.dy*20)
+                if (split > 0f) {
+                    c.clipPath(piece.path)
+                    icon.draw(c)
+                }
+                val pair = i % (pieces.size / 2)
+                if (pair == 0 || t >= .51f && pair%2 == 1 || t >= .734f) {
+                    c.clipRect(-33f,-33f,33f,33f)
+                    ink.style = Paint.Style.STROKE
+                    ink.color = mint
+                    ink.alpha = (130 + hit*120).toInt()
+                    ink.strokeWidth = 2f + hit*3f
+                    c.drawPath(piece.seam, ink)
+                    ink.color = Color.WHITE
+                    ink.strokeWidth = 1.1f
+                    c.drawPath(piece.seam, ink)
+                    ink.style = Paint.Style.FILL
+                }
+                c.restore()
+            }
+        }
+        c.restore()
+        if (hit > 0f) {
+            val burst = 1f-hit
+            ink.color = mint
+            ink.alpha = (185*hit).toInt()
+            ink.style = Paint.Style.STROKE
+            ink.strokeWidth = 1f + 3f*hit
+            c.drawCircle(0f,0f,27f + burst*43f,ink)
+            ink.style = Paint.Style.FILL
+            for (i in 0..15) {
+                c.rotate(22.5f)
+                val distance = 24f + burst*(31 + i%3*8)
+                ink.strokeWidth = 2f + hit
+                c.drawLine(distance,0f,distance+hit*(4+i%4*2),0f,ink)
+            }
+        }
+        c.restore()
+    }
+
+    private fun confirmation(c: Canvas) {
+        val f = ease(.87f,.99f)
+        if (f == 0f) return
+        c.save()
+        c.translate(71f,-7f)
+        val scale = f + .19f*sin(f*3.14159f)
+        c.scale(scale,scale)
+        ink.color = mint
+        ink.alpha = 36
+        c.drawCircle(0f,0f,34f,ink)
+        ink.style = Paint.Style.STROKE
+        ink.color = mint
+        ink.strokeWidth = 2f
+        c.drawCircle(0f,0f,26f,ink)
+        ink.strokeWidth = 5f
+        ink.strokeJoin = Paint.Join.ROUND
+        c.drawPath(tick,ink)
+        ink.style = Paint.Style.FILL
+        c.restore()
     }
 
     private fun skeleton(c: Canvas) {
@@ -190,7 +298,20 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
     private fun scythe(c: Canvas, swing: Float) {
         c.save()
         c.translate(-14f, 38f)
-        c.rotate(-75f - 24f*ease(.06f,.21f) + 106f*swing - 14f*ease(.83f,1f))
+        val angle = -75f - 24f*ease(.06f,.21f) + 106f*swing - 14f*ease(.83f,1f)
+        if (t in .21f..0.38f || t in .42f..0.59f || t in .64f..0.83f) {
+            val direction = if (t in .42f..0.59f) 1 else -1
+            ink.style = Paint.Style.STROKE
+            for (i in 1..3) {
+                ink.color = mint
+                ink.alpha = 126 - 28*i
+                ink.strokeWidth = 7f - i
+                val r = 116f - i*6
+                c.drawArc(-r,-r,r,r,angle+4f,direction*(58f-i*9),false,ink)
+            }
+            ink.style = Paint.Style.FILL
+        }
+        c.rotate(angle)
         ink.color = dark
         ink.strokeWidth = 10f
         c.drawLine(-30f, 0f, 119f, 0f, ink)
@@ -259,7 +380,7 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
 
     private fun stars(c: Canvas) {
         for (i in 0..2) {
-            val start = .15f + .215f*i
+            val start = when (i) { 0 -> .145f; 1 -> .355f; else -> .579f }
             val f = ease(start,start+.155f)
             if (t < start || f == 1f) continue
             c.save()
@@ -292,7 +413,8 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
         c.translate(71f,-7f)
         c.rotate(540*t)
         ink.color = mint
-        val r = 52f*(1f-ease(.69f,.88f))
+        val r = 52f*(1f-ease(.62f,.735f)) + 69f*ease(.735f,.92f)
+        ink.alpha = (255*(1f-ease(.74f,.92f))).toInt()
         for(i in 0..5) {
             c.rotate(60f)
             c.drawCircle(r,0f,9f,ink)
@@ -312,16 +434,6 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
     private val star = Path().apply {
         moveTo(0f,-21f); lineTo(6f,-6f); lineTo(21f,0f); lineTo(6f,6f)
         lineTo(0f,21f); lineTo(-6f,6f); lineTo(-21f,0f); lineTo(-6f,-6f); close()
-    }
-    private val halves = Array(2) { i ->
-        Path().apply {
-            val y = if (i == 0) -80f else 80f
-            moveTo(-60f, 40f)
-            lineTo(60f, -40f)
-            lineTo(60f, y)
-            lineTo(-60f, y)
-            close()
-        }
     }
     private val cloak = Path().apply {
         moveTo(-91f, -25f)

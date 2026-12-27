@@ -1,16 +1,19 @@
 # SDES Ego in 3D
 
-## Version 1.5.0 preview
+## Android 1.6.0
 
-Try Astra in **More → Settings & Profile → Testing**. The preview uses a jointed Three.js model and a local WebGL stage in a WebView. The stage and the Three.js license are in `assets/astra/`. Test camera rotation, scrubbing, half speed and replay on the phone before deciding whether to bring 3D to the live shield.
+Choose **More → Ego → Astra 3D → Save** to use the 3D guardian on real blocks. **Settings & Profile → Testing** remains a separate, interactive rehearsal with the SDES logo.
 
-The remaining sections describe the proposed native implementation.
+The native overlay owns the opaque background, Home control, end time and schedule title. The illustration loads from bundled assets after the overlay attaches. Only the app icon and three cosmetic flags enter the local WebView. A renderer failure or timeout switches to Reaper. The service releases the WebView when the overlay disappears. The 2D scenes use the same native title reveal.
 
-## First playable build
+### Phone checks
 
-Start with Astra on Android. Ship one polished, rigged guardian in **More → Ego**, with a preview switch between 2D and 3D. Keep all four existing characters, motion controls, coin balances and purchases. A second character should reuse the same stage, material budget, reward attachments and tests.
+1. Save Astra and start a short focus session named Python with a test app selected. Open the test app. Confirm the shield covers it, the three strikes split its icon, and Python becomes the headline.
+2. Replay the scene. Confirm the Home button remains accessible throughout. Repeat with the four 2D guardians and with animation disabled.
+3. Use Back and Go to Home separately. Check the launcher appears in both cases. Stop the timer and verify a session-only app is released.
+4. For a permanent rule, verify the active title appears during focus and the always-blocked message remains after the session ends.
 
-The Android shield needs to stay native. Its service can run when Flutter is closed. Always draw the solid background, goal, end time and Home button first. Insert the 3D view into the existing illustration area. A loading error, slow frame or missing model must never delay blocking, intercept the button or expose the app behind it.
+The following design notes describe future art and renderer options.
 
 ## Two original designs
 

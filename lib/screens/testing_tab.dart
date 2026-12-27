@@ -255,7 +255,7 @@ class _TestingTabState extends State<TestingTab> with WidgetsBindingObserver {
         Text('Crescent strike', style: SDESFonts.display(size: 19)),
         const SizedBox(height: 6),
         Text(
-            'Watch the three hits at half speed or drag the timeline to inspect a pose. This preview leaves your 2D guardian, focus timer and coins unchanged.',
+            'Watch the three hits at half speed or drag the timeline to inspect a pose. This preview leaves your equipped guardian, focus timer and coins unchanged.',
             style: SDESFonts.body(size: 14, color: SDESColors.textSecondary, height: 1.45)),
       ],
     );

@@ -17,7 +17,7 @@ The gold coin uses the SDES app logo. On Home, the flame moves on qualifying day
 
 ## Test Astra in 3D
 
-Open **More → Settings & Profile → Testing**. Press Play for a three-hit crescent strike. Drag the scene to rotate the camera, scrub the timeline to inspect a pose, or tap **1×** for half speed. The preview runs locally and needs WebGL in the system WebView. It leaves the active 2D shield, focus timer and purchases unchanged.
+Open **More → Settings & Profile → Testing**. Press Play for a three-hit crescent strike. Drag the scene to rotate the camera, scrub the timeline to inspect a pose, or tap **1×** for half speed. The preview runs locally and needs WebGL in the system WebView. It leaves the equipped guardian, focus timer and purchases unchanged.
 
 ## Focus controls
 
@@ -28,7 +28,11 @@ Open **More → Settings & Profile → Testing**. Press Play for a three-hit cre
 
 ## Android
 
-Open **More → Ego** to preview Reaper, Kitsune, Volt or Nova and save a guardian. Tap its artwork to replay. Turn animation off for a still image. **More → Status bar color** selects the tint above the main tabs.
+Open **More → Ego**, choose **Astra 3D**, Reaper, Kitsune, Volt or Nova, then tap **Save**. Turn on **Animate on block** for the attack. The live shield uses the blocked app’s icon. When the pieces separate, the active schedule name becomes the headline. Turn motion off for a still image and immediate schedule title. Tap the artwork to replay. Astra uses a local WebGL scene and falls back to Reaper if 3D is unavailable.
+
+On the shield, **Go to Home** and Android Back return to the phone launcher. In SDES, Back unwinds open pages and previously visited tabs until Home, where it leaves the app. Tapping Home directly clears tab history. Leaving the app keeps the timer running.
+
+ **More → Status bar color** selects the tint above the main tabs.
 
 Use Flutter 3.50.4, Android SDK 36 and a compatible JDK. Run `flutter pub get`, `flutter test`, then `flutter build apk --release`. The repository uses the local debug signing key for sideload testing. Set up release signing before store distribution. The native unit tests run with `./gradlew :app:testDebugUnitTest` inside android after Flutter initializes the wrapper.
 

@@ -107,7 +107,8 @@ class ScheduleForegroundService : Service() {
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
             val params = WindowManager.LayoutParams(-1, -1, type,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
                 PixelFormat.OPAQUE
             ).apply {
@@ -124,7 +125,7 @@ class ScheduleForegroundService : Service() {
                     }
                 }
             }
-            val view = ShieldView.create(ui, pkg, if (pkg in plan.always) null else active) {
+            val view = ShieldView.create(ui, pkg, active, pkg in plan.always) {
                 try {
                     startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

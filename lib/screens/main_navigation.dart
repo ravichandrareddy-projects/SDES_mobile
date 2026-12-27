@@ -25,7 +25,34 @@ class MainNavigation extends StatefulWidget {
 }
 
 class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObserver {
-  int _currentIndex = 0;
+  final _tabs = <int>[0];
+  int get _currentIndex => _tabs.last;
+
+  void _visit(int index) {
+    if (!mounted || index == _currentIndex) return;
+    setState(() {
+      if (index == 0) {
+        _tabs.removeRange(1, _tabs.length);
+      } else {
+        _tabs.add(index);
+      }
+    });
+  }
+
+  void _back(bool didPop, Object? result) {
+    if (didPop) return;
+    final tutorial = context.read<TutorialProvider>();
+    if (tutorial.isTourActive) {
+      tutorial.skipTour();
+    } else if (tutorial.contextualPrompt != null) {
+      tutorial.dismissContextualPrompt();
+    } else if (_tabs.length > 1) {
+      setState(() {
+        _tabs.removeLast();
+      });
+      tutorial.onTabChanged(_currentIndex);
+    }
+  }
 
   final List<Widget> _screens = const [
     TodayScreen(),
@@ -44,9 +71,7 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
       context.read<SystemPermissionsProvider>().refresh();
 
       final tutorial = context.read<TutorialProvider>();
-      tutorial.attachTabSwitcher((idx) {
-        if (mounted) setState(() => _currentIndex = idx);
-      });
+      tutorial.attachTabSwitcher(_visit);
       tutorial.maybeStartWelcomeOnFirstLaunch();
     });
   }
@@ -96,41 +121,47 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final tint = Color(context.select<SettingsProvider, int>((s) => s.barColor));
     final dark = ThemeData.estimateBrightnessForColor(tint) == Brightness.dark;
-    return Stack(
-      children: [
-        Scaffold(
-          backgroundColor: SDESColors.bg,
-          body: IndexedStack(
-            index: _currentIndex,
-            children: [
-              for (var i = 0; i < _screens.length; i++)
-                TickerMode(enabled: _currentIndex == i, child: _screens[i])
-            ],
+    final tutorialOpen =
+        context.select<TutorialProvider, bool>((t) => t.isTourActive || t.contextualPrompt != null);
+    return PopScope<Object?>(
+      canPop: _currentIndex == 0 && !tutorialOpen,
+      onPopInvokedWithResult: _back,
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: SDESColors.bg,
+            body: IndexedStack(
+              index: _currentIndex,
+              children: [
+                for (var i = 0; i < _screens.length; i++)
+                  TickerMode(enabled: _currentIndex == i, child: _screens[i])
+              ],
+            ),
+            bottomNavigationBar: SDESBottomNav(
+              currentIndex: _currentIndex,
+              onTap: (i) {
+                _visit(i);
+                context.read<TutorialProvider>().onTabChanged(i);
+              },
+            ),
           ),
-          bottomNavigationBar: SDESBottomNav(
-            currentIndex: _currentIndex,
-            onTap: (i) {
-              setState(() => _currentIndex = i);
-              context.read<TutorialProvider>().onTabChanged(i);
-            },
-          ),
-        ),
-        Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: MediaQuery.viewPaddingOf(context).top,
-            child: IgnorePointer(
-                child: AnnotatedRegion<SystemUiOverlayStyle>(
-              value: SystemUiOverlayStyle(
-                statusBarColor: Colors.transparent,
-                statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-                statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-              ),
-              child: ColoredBox(color: tint),
-            ))),
-        const SpotlightTutorialOverlay(),
-      ],
+          Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.viewPaddingOf(context).top,
+              child: IgnorePointer(
+                  child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+                  statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+                ),
+                child: ColoredBox(color: tint),
+              ))),
+          const SpotlightTutorialOverlay(),
+        ],
+      ),
     );
   }
 }

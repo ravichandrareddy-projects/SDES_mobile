@@ -135,187 +135,212 @@ class SettingsScreen extends StatelessWidget {
                       children: [
                         GlassIconButton(
                           icon: Icons.arrow_back_ios_new_rounded,
-                          onTap: () => Navigator.pop(context),
+                          onTap: () => Navigator.maybePop(context),
                         ),
                         const SizedBox(width: 12),
                         Text('Settings', style: SDESFonts.display(size: 21, weight: FontWeight.w800)),
                       ],
                     ),
                   ),
-                  Expanded(child:DefaultTabController(length:2,child:Column(children:[
-                    const TabBar(tabs:[Tab(text:'Preferences'),Tab(text:'Testing')]),
-                    Expanded(child:TabBarView(physics:const NeverScrollableScrollPhysics(),children:[
-                    ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
-                      children: [
-                        const _SectionTitle(title: 'MY PROFILE'),
-                        GlassCard(
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 52,
-                                    height: 52,
-                                    decoration: BoxDecoration(
-                                      gradient: SDESColors.violetCyanGradient,
-                                      borderRadius: BorderRadius.circular(17),
-                                      border: Border.all(color: Colors.white.withOpacity(0.25)),
+                  Expanded(
+                      child: DefaultTabController(
+                          length: 2,
+                          child: Builder(builder: (context) {
+                            final tabs = DefaultTabController.of(context);
+                            return ListenableBuilder(
+                                listenable: tabs,
+                                builder: (context, child) => PopScope<Object?>(
+                                      canPop: tabs.index == 0,
+                                      onPopInvokedWithResult: (popped, _) {
+                                        if (!popped && tabs.index != 0) tabs.animateTo(0);
+                                      },
+                                      child: child!,
                                     ),
-                                    child: Center(
-                                      child: Text(
-                                        profile.initials,
-                                        style: SDESFonts.display(size: 20, color: Colors.white),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
+                                child: Column(children: [
+                                  const TabBar(tabs: [Tab(text: 'Preferences'), Tab(text: 'Testing')]),
                                   Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(profile.name,
-                                            style: SDESFonts.display(size: 16, weight: FontWeight.w700)),
-                                        if (profile.age > 0)
-                                          Text('Age ${profile.age}',
-                                              style: SDESFonts.body(size: 12, color: SDESColors.textMuted)),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Divider(height: 24),
-                              _ProfileField(
-                                label: 'Name',
-                                value: profile.name == 'Warrior' ? '' : profile.name,
-                                hint: 'Your name',
-                                onSave: profile.setName,
-                              ),
-                              const Divider(),
-                              _ProfileField(
-                                label: 'Age',
-                                value: profile.age > 0 ? profile.age.toString() : '',
-                                hint: 'Your age',
-                                keyboardType: TextInputType.number,
-                                onSave: (v) => profile.setAge(int.tryParse(v) ?? 0),
-                              ),
-                              const Divider(),
-                              _ProfileField(
-                                label: 'Goal',
-                                value: profile.goal,
-                                hint: 'e.g. Complete 3 deep work sessions',
-                                onSave: profile.setGoal,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        const _SectionTitle(title: 'FOCUS PARAMETERS'),
-                        GlassCard(
-                          child: Column(
-                            children: [
-                              _SettingRow(
-                                label: 'Default Focus Duration',
-                                value: '${settings.focusDurationMinutes} min',
-                                onTap: () => _pickMinutes(
-                                  context,
-                                  title: 'Default Focus Duration',
-                                  options: const [25, 45, 50, 60, 90, 120],
-                                  current: settings.focusDurationMinutes,
-                                  onPicked: settings.setFocusDuration,
-                                ),
-                              ),
-                              const Divider(),
-                              _SettingRow(
-                                label: 'Default Break Duration',
-                                value: '${settings.breakDurationMinutes} min',
-                                onTap: () => _pickMinutes(
-                                  context,
-                                  title: 'Default Break Duration',
-                                  options: const [5, 10, 15, 20, 30],
-                                  current: settings.breakDurationMinutes,
-                                  onPicked: settings.setBreakDuration,
-                                ),
-                              ),
-                              const Divider(),
-                              _SettingToggle(
-                                label: 'Read scores aloud in SDES',
-                                value: settings.speakResults,
-                                onChanged: settings.setSpeakResults,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        const _SectionTitle(title: 'ENFORCEMENT & PERMISSIONS'),
-                        GlassCard(
-                          child: Column(
-                            children: [
-                              _SettingRow(
-                                label: 'Enforcement Level',
-                                value: settings.enforceLevel.toUpperCase(),
-                                valueColor: SDESColors.violetLight,
-                                onTap: () => _pickEnforcement(context, settings, focus),
-                              ),
-                              const Divider(),
-                              _SettingToggle(
-                                label: 'Mask Sensitive Tasks',
-                                value: settings.maskSensitive,
-                                onChanged: (_) => settings.toggleMaskSensitive(),
-                              ),
-                              const Divider(),
-                              Consumer<SystemPermissionsProvider>(
-                                builder: (context, perms, _) => _SettingRow(
-                                  label: 'Shield Permissions Manager',
-                                  value: '${perms.grantedCount}/${perms.totalCount}',
-                                  valueColor: perms.blockingReady ? SDESColors.emerald : SDESColors.amber,
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const PermissionsSetupScreen()),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        const _SectionTitle(title: 'DISPLAY & FEEDBACK'),
-                        GlassCard(
-                          child: Column(
-                            children: [
-                              _SettingToggle(
-                                label: 'Ambient Animations',
-                                value: settings.ambientAnimations,
-                                onChanged: settings.setAmbientAnimations,
-                              ),
-                              const Divider(),
-                              _SettingToggle(
-                                label: 'Haptic Feedback',
-                                value: settings.hapticFeedback,
-                                onChanged: settings.setHapticFeedback,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 26),
-                        SDESButton(
-                          label: 'DONE',
-                          icon: Icons.check_rounded,
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('All settings saved automatically!'),
-                                duration: Duration(seconds: 2),
-                              ),
-                            );
-                            Navigator.pop(context);
-                          },
-                        ),
-                      ],
-                    ),
-                    const TestingTab(),
-                  ])),
-                  ]))),
+                                      child: TabBarView(
+                                          physics: const NeverScrollableScrollPhysics(),
+                                          children: [
+                                        ListView(
+                                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+                                          children: [
+                                            const _SectionTitle(title: 'MY PROFILE'),
+                                            GlassCard(
+                                              child: Column(
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Container(
+                                                        width: 52,
+                                                        height: 52,
+                                                        decoration: BoxDecoration(
+                                                          gradient: SDESColors.violetCyanGradient,
+                                                          borderRadius: BorderRadius.circular(17),
+                                                          border: Border.all(
+                                                              color: Colors.white.withOpacity(0.25)),
+                                                        ),
+                                                        child: Center(
+                                                          child: Text(
+                                                            profile.initials,
+                                                            style: SDESFonts.display(
+                                                                size: 20, color: Colors.white),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 14),
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Text(profile.name,
+                                                                style: SDESFonts.display(
+                                                                    size: 16, weight: FontWeight.w700)),
+                                                            if (profile.age > 0)
+                                                              Text('Age ${profile.age}',
+                                                                  style: SDESFonts.body(
+                                                                      size: 12, color: SDESColors.textMuted)),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const Divider(height: 24),
+                                                  _ProfileField(
+                                                    label: 'Name',
+                                                    value: profile.name == 'Warrior' ? '' : profile.name,
+                                                    hint: 'Your name',
+                                                    onSave: profile.setName,
+                                                  ),
+                                                  const Divider(),
+                                                  _ProfileField(
+                                                    label: 'Age',
+                                                    value: profile.age > 0 ? profile.age.toString() : '',
+                                                    hint: 'Your age',
+                                                    keyboardType: TextInputType.number,
+                                                    onSave: (v) => profile.setAge(int.tryParse(v) ?? 0),
+                                                  ),
+                                                  const Divider(),
+                                                  _ProfileField(
+                                                    label: 'Goal',
+                                                    value: profile.goal,
+                                                    hint: 'e.g. Complete 3 deep work sessions',
+                                                    onSave: profile.setGoal,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(height: 18),
+                                            const _SectionTitle(title: 'FOCUS PARAMETERS'),
+                                            GlassCard(
+                                              child: Column(
+                                                children: [
+                                                  _SettingRow(
+                                                    label: 'Default Focus Duration',
+                                                    value: '${settings.focusDurationMinutes} min',
+                                                    onTap: () => _pickMinutes(
+                                                      context,
+                                                      title: 'Default Focus Duration',
+                                                      options: const [25, 45, 50, 60, 90, 120],
+                                                      current: settings.focusDurationMinutes,
+                                                      onPicked: settings.setFocusDuration,
+                                                    ),
+                                                  ),
+                                                  const Divider(),
+                                                  _SettingRow(
+                                                    label: 'Default Break Duration',
+                                                    value: '${settings.breakDurationMinutes} min',
+                                                    onTap: () => _pickMinutes(
+                                                      context,
+                                                      title: 'Default Break Duration',
+                                                      options: const [5, 10, 15, 20, 30],
+                                                      current: settings.breakDurationMinutes,
+                                                      onPicked: settings.setBreakDuration,
+                                                    ),
+                                                  ),
+                                                  const Divider(),
+                                                  _SettingToggle(
+                                                    label: 'Read scores aloud in SDES',
+                                                    value: settings.speakResults,
+                                                    onChanged: settings.setSpeakResults,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(height: 18),
+                                            const _SectionTitle(title: 'ENFORCEMENT & PERMISSIONS'),
+                                            GlassCard(
+                                              child: Column(
+                                                children: [
+                                                  _SettingRow(
+                                                    label: 'Enforcement Level',
+                                                    value: settings.enforceLevel.toUpperCase(),
+                                                    valueColor: SDESColors.violetLight,
+                                                    onTap: () => _pickEnforcement(context, settings, focus),
+                                                  ),
+                                                  const Divider(),
+                                                  _SettingToggle(
+                                                    label: 'Mask Sensitive Tasks',
+                                                    value: settings.maskSensitive,
+                                                    onChanged: (_) => settings.toggleMaskSensitive(),
+                                                  ),
+                                                  const Divider(),
+                                                  Consumer<SystemPermissionsProvider>(
+                                                    builder: (context, perms, _) => _SettingRow(
+                                                      label: 'Shield Permissions Manager',
+                                                      value: '${perms.grantedCount}/${perms.totalCount}',
+                                                      valueColor: perms.blockingReady
+                                                          ? SDESColors.emerald
+                                                          : SDESColors.amber,
+                                                      onTap: () => Navigator.push(
+                                                        context,
+                                                        MaterialPageRoute(
+                                                            builder: (_) => const PermissionsSetupScreen()),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(height: 18),
+                                            const _SectionTitle(title: 'DISPLAY & FEEDBACK'),
+                                            GlassCard(
+                                              child: Column(
+                                                children: [
+                                                  _SettingToggle(
+                                                    label: 'Ambient Animations',
+                                                    value: settings.ambientAnimations,
+                                                    onChanged: settings.setAmbientAnimations,
+                                                  ),
+                                                  const Divider(),
+                                                  _SettingToggle(
+                                                    label: 'Haptic Feedback',
+                                                    value: settings.hapticFeedback,
+                                                    onChanged: settings.setHapticFeedback,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(height: 26),
+                                            SDESButton(
+                                              label: 'DONE',
+                                              icon: Icons.check_rounded,
+                                              onTap: () {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text('All settings saved automatically!'),
+                                                    duration: Duration(seconds: 2),
+                                                  ),
+                                                );
+                                                Navigator.pop(context);
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        const TestingTab(),
+                                      ])),
+                                ]));
+                          }))),
                 ],
               ),
             ),

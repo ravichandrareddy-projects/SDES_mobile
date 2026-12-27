@@ -121,6 +121,44 @@ void main() {
     ]);
   });
 
+  testWidgets('Back unwinds pages and tab history before leaving Home', (tester) async {
+    await tester.pumpWidget(_wrap(const MainNavigation()));
+    final ctx = tester.element(find.byType(MainNavigation));
+    final tutorial = ctx.read<TutorialProvider>()..cancelPendingTimers();
+    Future<void> visit(String tab) async {
+      await tester.tap(find.text(tab).last);
+      await tester.pump();
+      tutorial.dismissContextualPrompt();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+
+    await visit('Schedule');
+    await visit('Shield');
+    await visit('More');
+    Navigator.of(ctx).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await back();
+    expect(find.byType(MoreScreen), findsOneWidget);
+    await back();
+    expect(find.byType(AppRestrictionsScreen), findsOneWidget);
+    await back();
+    expect(find.byType(ScheduleScreen), findsOneWidget);
+    await back();
+    expect(find.byType(TodayScreen), findsOneWidget);
+    expect(ModalRoute.of(ctx)!.popDisposition, RoutePopDisposition.bubble);
+    await visit('More');
+    await visit('Home');
+    expect(ModalRoute.of(ctx)!.popDisposition, RoutePopDisposition.bubble);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Testing is separate from Preferences and has no live controls', (tester) async {
     await tester.pumpWidget(_wrap(const SettingsScreen()));
     expect(find.text('MY PROFILE'), findsOneWidget);
@@ -130,7 +168,7 @@ void main() {
     expect(find.text('Astra'), findsOneWidget);
     expect(find.text('3D preview unavailable'), findsOneWidget);
     expect(find.text('Start now'), findsNothing);
-    await tester.tap(find.text('Preferences'));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('MY PROFILE'), findsOneWidget);
   });

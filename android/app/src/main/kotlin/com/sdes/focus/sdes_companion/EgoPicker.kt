@@ -13,9 +13,10 @@ import android.widget.*
 
 internal enum class Ego(val title: String, val move: String, val callout: String, val accent: String) {
     REAPER("Reaper", "Triple scythe", "CUT THE NOISE", "#79EFCD"),
-    KITSUNE("Kitsune", "Twin stars", "STAY SHARP", "#FFB77E"),
+    KITSUNE("Kitsune", "Star volley", "STAY SHARP", "#FFB77E"),
     VOLT("Volt", "Chain lightning", "POWER THROUGH", "#7CDAFF"),
-    NOVA("Nova", "Orbit burst", "KEEP YOUR AIM", "#FF9FCE");
+    NOVA("Nova", "Orbit burst", "KEEP YOUR AIM", "#FF9FCE"),
+    ASTRA("Astra 3D", "Crescent strike", "STAY ON COURSE", "#87F8F1");
 
     companion object {
         fun selected(ctx: Context): Ego {
@@ -61,7 +62,7 @@ internal object EgoPicker {
         }
         label(26f, if (preview == null) "Ego" else "Shop preview")
         label(14f, if (preview == null) "Choose your focus guardian" else "Try any guardian for free").setTextColor(Color.parseColor("#CBC6E9"))
-        val scene = EgoScene(ctx, activity.applicationInfo.loadIcon(activity.packageManager),
+        val scene = EgoStage(ctx, activity.applicationInfo.loadIcon(activity.packageManager),
             chosen, prefs.getBoolean("egoMotion", true))
         if (preview != null) scene.effects = preview
         column.addView(scene, -1, dp(215))
@@ -83,7 +84,7 @@ internal object EgoPicker {
         fun update() {
             move.text = chosen.move + "   ·   " + chosen.callout.lowercase()
             move.setTextColor(Color.parseColor(chosen.accent))
-            replay.visibility = if (motion.isChecked && scene.canAnimate()) View.VISIBLE else View.GONE
+            replay.visibility = if (motion.isChecked && scene.motionAllowed()) View.VISIBLE else View.GONE
             save.background = pill(chosen.accent)
             save.setTextColor(Color.parseColor("#191638"))
             for ((ego, view) in options) {
