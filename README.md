@@ -2,6 +2,20 @@
 
 SDES runs one-time focus schedules and keeps the last 30 session reports on this device. The timer uses the saved start and end timestamps. If you create a session already in progress, scoring starts when you save it. Choose a date in the editor. If both times have passed on that date, the editor asks for a later day or time. An earlier end time means the next day.
 
+## Choose how to use SDES
+
+The first launch of 1.8 asks **Why use SDES?**. If a timer is already running, the choice waits until another launch. Use **More → Change mode** at any time.
+
+- **Social media control** keeps Home and More. Choose distracting apps and pause them for 15, 30, 60 or 120 minutes. The timer operates on the phone. Existing always-blocked apps stay locked until you release their locks. Goal schedules are saved and stay inactive in this mode. Desktop polling stops.
+- **Goals & discipline** adds the calendar, focus sessions, score, streak and goal on Home. Use **More → Social media control** to take a short break from scrolling between sessions. A pause cannot start across an existing focus session.
+- Choose **Just this phone** or **Phone + laptop**. For a laptop, open Mobile Companion on SDES Desktop and scan the QR code on the same trusted Wi-Fi. Manual IP, port and token entry is also available. **More → Laptop connection** reopens pairing. No cloud account is required for LAN pairing.
+
+## Local desktop sync
+
+The phone fetches the desktop day plan and live session while sharing blocking status and the phone app catalog. The desktop must be running and reachable on port 4721. The existing LAN transport uses HTTP, so use a private, trusted network. Keep your pairing token private.
+
+Use **Send today’s plan to laptop** to review and append upcoming phone sessions ending today. This action skips breaks, duplicates and already-started sessions. Matching titles and minute ranges keep their phone app selections. AI plan import has a separate replace-today setting. Local timer edits and deletions do not remotely rewrite laptop schedules. Disconnecting clears the imported desktop timers from this phone.
+
 ## Home and reminders
 
 - Swipe the week or tap the date to browse plans. Tap a day and use **Add session** to schedule it. Fire marks 94–100% completion, green 50–93%, yellow less than half, a faded circle zero, and a dash a rest day.
@@ -28,7 +42,7 @@ Open **More → Settings & Profile → Testing**. Press Play for a three-hit cre
 
 ## Android
 
-Open **More → Ego**, choose **Reaper 3D**, **Astra 3D**, Reaper 2D, Kitsune, Volt or Nova, then tap **Save**. Turn on **Animate on block** for the attack. The live shield uses the blocked app’s icon. When the pieces separate, the active schedule name becomes the headline. Turn motion off for a still image and immediate schedule title. Tap the artwork to replay. Reaper 3D uses a two-handed scythe. Astra 3D uses a crescent polearm. Both run locally with WebGL and fall back to Reaper 2D when 3D is unavailable. Saving a new guardian is optional. Existing selections survive the update.
+Open **More → Ego**, select **3D** or **2D**, choose a guardian, then tap **Save**. Turn on **Animate on block** for the attack. The live shield uses the blocked app’s icon. When the pieces separate, the active schedule name becomes the headline. Turn motion off for a still image and immediate schedule title. Tap the artwork to replay. Reaper 3D uses a two-handed scythe. Astra 3D uses a crescent polearm. Kitsune throws stars, Volt discharges lightning from both hands and Nova pulls fragments into a vortex. The five 3D guardians run locally with WebGL and fall back to Reaper 2D when 3D is unavailable. Saving a new guardian is optional. Existing selections survive the update.
 
 On the shield, **Go to Home** and Android Back return to the phone launcher. In SDES, Back unwinds open pages and previously visited tabs until Home, where it leaves the app. Tapping Home directly clears tab history. Leaving the app keeps the timer running.
 

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/sdes_theme.dart';
 import '../providers/settings_provider.dart';
 import 'main_navigation.dart';
+import '../providers/schedule_provider.dart';
 import 'onboarding_screen.dart';
 
 /// Bright, clean Daylight Focus Splash Screen for SDES (Strict Discipline Enforcement System).
@@ -52,11 +53,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     bool onboardingDone = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      onboardingDone = prefs.getBool('sdes_onboarding_v5_done') ?? false;
+      onboardingDone = prefs.containsKey('sdes_social_only') && (prefs.getBool('sdes_onboarding_v5_done') ?? false);
     } catch (_) {}
 
     if (!mounted) return;
-    final Widget next = onboardingDone ? const MainNavigation() : const OnboardingScreen();
+    final hasTimer = context.read<ScheduleProvider>().current(DateTime.now()) != null;
+    final Widget next = onboardingDone || hasTimer ? const MainNavigation() : const OnboardingScreen();
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => next,

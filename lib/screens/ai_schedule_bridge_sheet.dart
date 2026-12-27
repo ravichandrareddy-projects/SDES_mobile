@@ -170,7 +170,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
       // If paired with SDES Desktop, push full desktop allowlists over LAN too!
       String desktopNote = '';
       final creds = appState.credentials;
-      if (creds != null && appState.isConnected) {
+      if (settingsProv.useDesktopCompanion && creds != null && appState.isConnected) {
         final pushRes = await DesktopSyncService.pushAiScheduleToDesktop(
           creds,
           plan.blocks.map((b) => b.toDesktopJson()).toList(),
@@ -178,6 +178,8 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
         );
         if (pushRes.ok) {
           desktopNote = ' & synced to ${appState.desktopName}';
+        } else {
+          desktopNote = ' on this phone. Laptop import failed. Check the connection';
         }
       }
 

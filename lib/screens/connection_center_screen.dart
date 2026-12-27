@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../providers/app_state.dart';
+import '../providers/schedule_provider.dart';
 import '../providers/cloud_auth_provider.dart';
 import '../config/firebase_config.dart';
 import '../services/desktop_sync_service.dart';
@@ -69,8 +70,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
     final creds = DesktopSyncService.parsePairingPayload(raw);
     if (creds == null) {
       setState(() {
-        _statusMsg =
-            'Unrecognized QR code. Open SDES Desktop → Mobile Companion to display the pairing QR.';
+        _statusMsg = 'Unrecognized QR code. Open SDES Desktop → Mobile Companion to display the pairing QR.';
       });
       return;
     }
@@ -186,9 +186,8 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
     return Consumer2<AppStateProvider, CloudAuthProvider>(
       builder: (context, app, cloud, _) {
         final anyConnected = app.isConnected || cloud.isCloudDesktopConnected;
-        final badgeLabel = app.isConnected
-            ? 'LAN LIVE'
-            : (cloud.isCloudDesktopConnected ? 'CLOUD LIVE' : app.syncStatus);
+        final badgeLabel =
+            app.isConnected ? 'LAN LIVE' : (cloud.isCloudDesktopConnected ? 'CLOUD LIVE' : app.syncStatus);
 
         return Scaffold(
           backgroundColor: SDESColors.bg,
@@ -278,9 +277,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                   Expanded(
                     child: _mode == 2
                         ? _buildCloudTab(app, cloud)
-                        : (app.isConnected
-                            ? _buildConnectedView(app, cloud)
-                            : _buildLanPairingView(app)),
+                        : (app.isConnected ? _buildConnectedView(app, cloud) : _buildLanPairingView(app)),
                   ),
                 ],
               ),
@@ -291,11 +288,57 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
     );
   }
 
+  bool _sending = false;
+  Future<void> _sendPlan(AppStateProvider app) async {
+    if (_sending || !app.isConnected) return;
+    final schedule = context.read<ScheduleProvider>();
+    final credentials = app.credentials;
+    if (credentials == null) return;
+    final blocks = schedule.pendingForLaptop(DateTime.now());
+    if (blocks.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('No new sessions to send for today.')));
+      return;
+    }
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: const Text('Add to laptop?'),
+                content: SingleChildScrollView(
+                    child: Text(
+                        'Send these upcoming sessions and their allowed resources to ${app.desktopName}? Existing laptop sessions stay in place.\n\n' +
+                            blocks.map((b) => '${b.startTime}   ${b.title}').join('\n'))),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send'))
+                ]));
+    if (!mounted ||
+        ok != true ||
+        !app.isConnected ||
+        credentials.token != app.token ||
+        credentials.address != app.serverIp) return;
+    setState(() => _sending = true);
+    final remaining = schedule.pendingForLaptop(DateTime.now()).where(blocks.contains).toList();
+    if (remaining.isEmpty) {
+      setState(() => _sending = false);
+      return;
+    }
+    final result = await DesktopSyncService.pushAiScheduleToDesktop(
+        credentials, remaining.map((b) => b.desktopPayload()).toList(),
+        replaceToday: false);
+    if (!mounted) return;
+    if (result.snapshot != null && app.isConnected && credentials.token == app.token) {
+      await schedule.syncDesktop(result.snapshot!);
+    }
+    if (!mounted) return;
+    setState(() => _sending = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.ok ? 'Sent to laptop' : result.error ?? 'Unable to send.')));
+  }
+
   Widget _buildConnectedView(AppStateProvider app, CloudAuthProvider cloud) {
     final lastSync = app.lastSyncAt;
-    final agoText = lastSync == null
-        ? 'Just now'
-        : '${DateTime.now().difference(lastSync).inSeconds}s ago';
+    final agoText = lastSync == null ? 'Just now' : '${DateTime.now().difference(lastSync).inSeconds}s ago';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
@@ -333,6 +376,11 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                 style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
               ),
               const SizedBox(height: 18),
+              OutlinedButton.icon(
+                  onPressed: _sending ? null : () => _sendPlan(app),
+                  icon: const Icon(Icons.send_rounded),
+                  label: Text(_sending ? 'Sending…' : 'Send today’s plan to laptop')),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -365,7 +413,10 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                       isOutlined: true,
                       gradient: const [SDESColors.crimson, SDESColors.rose],
                       onTap: () async {
+                        final schedule = context.read<ScheduleProvider>();
                         await app.disconnect();
+                        await schedule.clearDesktop();
+                        if (!mounted) return;
                         _scanCtrl ??= MobileScannerController();
                         setState(() {});
                       },
@@ -406,7 +457,6 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
             ),
           ),
         ],
-
         if (_mode == 0) ...[
           GlassCard(
             padding: const EdgeInsets.all(12),
@@ -420,8 +470,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (_scanCtrl != null)
-                          MobileScanner(controller: _scanCtrl!, onDetect: _onDetect),
+                        if (_scanCtrl != null) MobileScanner(controller: _scanCtrl!, onDetect: _onDetect),
                         Center(
                           child: Container(
                             width: 190,
@@ -515,7 +564,6 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
             ),
           ),
         ],
-
         if (app.isPaired && !app.isConnected) ...[
           const SizedBox(height: 14),
           SDESButton(
@@ -592,7 +640,6 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
       children: [
         _buildHardwareAttestationCard(cloud),
         const SizedBox(height: 14),
-
         if (!cloud.isConfigured) ...[
           GlassCard(
             padding: const EdgeInsets.all(18),

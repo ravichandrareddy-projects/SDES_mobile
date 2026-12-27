@@ -23,6 +23,7 @@ import 'permissions_setup_screen.dart';
 import 'ai_schedule_bridge_sheet.dart';
 import 'break_screen.dart';
 import 'onboarding_screen.dart';
+import 'social_home.dart';
 
 /// Clean More Hub with Mobile-Only -> Multi-Device upgrade card, Desktop Sync,
 /// AI Planner, Shield Permissions, and Settings.
@@ -31,10 +32,10 @@ class MoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer4<SettingsProvider, AppStateProvider, CloudAuthProvider,
-        SystemPermissionsProvider>(
+    return Consumer4<SettingsProvider, AppStateProvider, CloudAuthProvider, SystemPermissionsProvider>(
       builder: (context, settings, app, cloud, perms, _) {
         final isMobileOnly = settings.isMobileOnly;
+        final social = settings.socialOnly;
         final desktopConnected = app.isConnected || cloud.isCloudDesktopConnected;
         final tutorial = context.watch<TutorialProvider>();
 
@@ -42,320 +43,246 @@ class MoreScreen extends StatelessWidget {
           backgroundColor: SDESColors.bg,
           body: CosmicBackground(
             child: SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SDESBadge(
-                              text: isMobileOnly ? 'MOBILE-ONLY MODE' : 'MULTI-DEVICE MODE',
-                              color: isMobileOnly ? SDESColors.cyan : SDESColors.violet,
-                              fontSize: 9,
-                            ),
-                            const SizedBox(height: 6),
-                            Text('More', style: SDESFonts.display(size: 27, weight: FontWeight.w900)),
-                            Text(
-                              'Devices, shield setup, AI planner & preferences',
-                              style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 120),
-                    children: [
-                      _MenuTile(
-                        art:const SdesCoin(size:34),
-                        label: 'Ego Coins',
-                        subtitle: 'Daily rewards, balance and shop',
-                        color: SDESColors.amber,
-                        onTap: () => CoinShop.open(context),
-                      ),
-                      if (defaultTargetPlatform == TargetPlatform.android)
-                        _MenuTile(
-                          icon: Icons.bolt_rounded,
-                          label: 'Ego',
-                          subtitle: 'Try Reaper 3D, Astra 3D or four 2D guardians',
-                          color: SDESColors.violet,
-                          onTap: () async {
-                            try {
-                              await const MethodChannel('com.sdes.focus/blocker').invokeMethod<void>('openEgo');
-                            } on PlatformException {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Could not open Ego. Try again.')),
-                                );
-                              }
-                            }
-                          },
-                        ),
-                      _MenuTile(
-                        icon: Icons.palette_outlined,
-                        label: 'Status bar color',
-                        subtitle: settings.barName,
-                        color: SDESColors.violet,
-                        onTap: () => showModalBottomSheet<void>(
-                          context: context, showDragHandle:true, useSafeArea:true,
-                          builder: (ctx) => SafeArea(child:SingleChildScrollView(
-                            padding:const EdgeInsets.fromLTRB(22,0,22,24),
-                            child:Consumer<SettingsProvider>(builder: (_,prefs,__) =>
-                              Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                                Text('Status bar color',style:SDESFonts.display()),
-                                const SizedBox(height:16),
-                                Wrap(spacing:10,runSpacing:8,children:[
-                                  for(final color in SettingsProvider.statusBarColors.entries)
-                                    ChoiceChip(
-                                      label:Text(color.key),
-                                      backgroundColor: Color(color.value),
-                                      selectedColor:Color(color.value),
-                                      labelStyle:SDESFonts.body(size:14,weight:FontWeight.w700,
-                                        color:ThemeData.estimateBrightnessForColor(Color(color.value))==Brightness.dark?Colors.white:SDESColors.ink),
-                                      showCheckmark:false,
-                                      side:BorderSide(width:2,color:prefs.barName==color.key?SDESColors.violetLight:Colors.transparent),
-                                      selected:prefs.barName==color.key,
-                                      onSelected:(_)=>prefs.setStatusBar(color.key),
-                                    ),
-                                ]),
-                                const SizedBox(height:18),
-                                FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Done')),
-                              ])),
-                          )),
-                        ),
-                      ),
-                      // ── Device Ecosystem Card (Upgrade to Desktop or Manage Sync) ──
-                      if (isMobileOnly) ...[
-                        GlassCard(
-                          key: tutorial.keyFor('more_ecosystem_card'),
-                          margin: const EdgeInsets.only(bottom: 16),
-                          padding: const EdgeInsets.all(18),
-                          borderRadius: 22,
-                          borderColor: SDESColors.violet.withOpacity(0.35),
+              bottom: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                    child: Row(
+                      children: [
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      gradient: SDESColors.violetCyanGradient,
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: const Icon(Icons.devices_rounded,
-                                        color: Colors.white, size: 22),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Add Laptop & Browser Extension',
-                                          style: SDESFonts.display(size: 16, weight: FontWeight.w800),
-                                        ),
-                                        Text(
-                                          'Currently in Mobile-Only Mode (no laptop constraints)',
-                                          style: SDESFonts.body(size: 11.5, color: SDESColors.textMuted),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                              SDESBadge(
+                                text: social
+                                    ? 'SOCIAL MEDIA CONTROL'
+                                    : isMobileOnly
+                                        ? 'MOBILE-ONLY MODE'
+                                        : 'MULTI-DEVICE MODE',
+                                color: isMobileOnly ? SDESColors.cyan : SDESColors.violet,
+                                fontSize: 9,
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 6),
+                              Text('More', style: SDESFonts.display(size: 27, weight: FontWeight.w900)),
                               Text(
-                                'Want SDES on your Windows/Linux/macOS laptop and Chrome/Edge/Firefox browser too? Switch anytime to unlock two-way sync and cross-device lock.',
-                                style: SDESFonts.body(
-                                    size: 12.5, color: SDESColors.textSecondary, height: 1.45),
-                              ),
-                              const SizedBox(height: 14),
-                              SizedBox(
-                                width: double.infinity,
-                                child: SDESButton(
-                                  label: 'Enable Laptop & Extension Sync',
-                                  icon: Icons.laptop_mac_rounded,
-                                  isSmall: true,
-                                  onTap: () async {
-                                    await settings.setDeviceScope(
-                                      useDesktop: true,
-                                      useExtension: true,
-                                    );
-                                    if (!context.mounted) return;
-                                    _push(context, const ConnectionCenterScreen());
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ] else ...[
-                        const _SectionHeader(title: 'CONNECTED ECOSYSTEM'),
-                        _MenuTile(
-                          key: tutorial.keyFor('more_ecosystem_card'),
-                          icon: Icons.devices_rounded,
-                          label: 'Desktop Sync & Cloud Login',
-                          subtitle: app.isConnected
-                              ? 'LAN Connected to ${app.desktopName} (${app.serverIp})'
-                              : (cloud.isCloudDesktopConnected
-                                  ? 'Cloud Verified with ${cloud.connectedDesktop!.deviceName}'
-                                  : (cloud.isSignedIn
-                                      ? 'Signed in as ${cloud.user!.email} • Pair LAN or wait for PC'
-                                      : 'Option 1: Wi-Fi LAN QR  •  Option 2: Same-Gmail Cloud')),
-                          color: desktopConnected ? SDESColors.emerald : SDESColors.violet,
-                          trailingBadge: app.isConnected
-                              ? 'LAN'
-                              : (cloud.isCloudDesktopConnected ? 'CLOUD' : 'PAIR'),
-                          onTap: () => _push(context, const ConnectionCenterScreen()),
-                        ),
-                        GlassCard(
-                          margin: const EdgeInsets.only(bottom: 14),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          borderRadius: 16,
-                          child: Row(
-                            children: [
-                              const Icon(Icons.smartphone_rounded,
-                                  size: 18, color: SDESColors.cyan),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Using phone without laptop? Switch to Mobile-Only Mode anytime.',
-                                  style: SDESFonts.body(size: 11.5, color: SDESColors.textSecondary),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () async {
-                                  await settings.setDeviceScope(
-                                    useDesktop: false,
-                                    useExtension: false,
-                                  );
-                                  app.stopLiveSync();
-                                },
-                                child: Text(
-                                  'Mobile Only',
-                                  style: SDESFonts.body(
-                                    size: 12,
-                                    weight: FontWeight.w700,
-                                    color: SDESColors.violet,
-                                  ),
-                                ),
+                                social
+                                    ? 'App protection and appearance'
+                                    : 'Your goals, devices and preferences',
+                                style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
                               ),
                             ],
                           ),
                         ),
                       ],
-
-                      const _SectionHeader(title: 'PLANNING & SHIELD'),
-                      _MenuTile(
-                        icon: Icons.verified_user_rounded,
-                        label: 'Shield Permissions',
-                        subtitle: perms.blockingReady
-                            ? 'Usage Access & Display Over Apps ready — blocking active'
-                            : 'Required: allow Usage Access & Display Over Apps (2 taps)',
-                        color: perms.blockingReady ? SDESColors.emerald : SDESColors.crimson,
-                        trailingBadge: perms.blockingReady ? 'READY' : 'FIX',
-                        onTap: () => _push(context, const PermissionsSetupScreen()),
-                      ),
-                      _MenuTile(
-                        icon: Icons.auto_awesome_rounded,
-                        label: 'Generate Schedule with AI',
-                        subtitle: isMobileOnly
-                            ? 'Mobile-Only AI Coach (ChatGPT, Gemini, Grok, Claude, Kimi)'
-                            : 'Cross-Device AI Coach (ChatGPT, Gemini, Grok, Claude, Kimi)',
-                        color: SDESColors.cyan,
-                        onTap: () => AiScheduleBridgeSheet.open(context),
-                      ),
-                      _MenuTile(
-                        icon: Icons.flash_on_rounded,
-                        label: 'Quick Add Block',
-                        subtitle: 'Create an instant focus block in seconds',
-                        color: SDESColors.amber,
-                        onTap: () => _push(context, const QuickAddScreen()),
-                      ),
-                      const SizedBox(height: 12),
-
-                      const _SectionHeader(title: 'ALERTS & RECOVERY'),
-                      _MenuTile(
-                        key: tutorial.keyFor('more_alerts_section'),
-                        icon: Icons.notifications_active_rounded,
-                        label: 'Reminders',
-                        subtitle: 'Manage scheduled reminders & presets',
-                        color: SDESColors.cyan,
-                        onTap: () => _push(context, const RemindersScreen()),
-                      ),
-                      _MenuTile(
-                        icon: Icons.alarm_rounded,
-                        label: 'Alarms & Voice Alerts',
-                        subtitle: 'Wake-up schedules & spoken TTS alerts',
-                        color: SDESColors.amber,
-                        onTap: () => _push(context, const AlarmConfigScreen()),
-                      ),
-                      _MenuTile(
-                        icon: Icons.free_breakfast_rounded,
-                        label: 'Controlled Break',
-                        subtitle: 'Timed recovery before shield resumes',
-                        color: SDESColors.emerald,
-                        onTap: () => _push(context, const BreakScreen()),
-                      ),
-                      _MenuTile(
-                        icon: Icons.tune_rounded,
-                        label: 'Notification Style',
-                        subtitle: 'Minimal, detailed, or silent lockscreen alerts',
-                        color: SDESColors.violet,
-                        onTap: () => _push(context, const NotificationStyleScreen()),
-                      ),
-                      const SizedBox(height: 12),
-
-                      const _SectionHeader(title: 'PREFERENCES'),
-                      _MenuTile(
-                        icon: Icons.settings_rounded,
-                        label: 'Settings & Profile',
-                        subtitle: 'Profile, focus timers, enforcement & feedback',
-                        color: SDESColors.textSecondary,
-                        onTap: () => _push(context, const SettingsScreen()),
-                      ),
-                      _MenuTile(
-                        key: tutorial.keyFor('more_tutorials_tile'),
-                        icon: Icons.explore_rounded,
-                        label: 'Guided Tutorials & Tours',
-                        subtitle: 'Interactive spotlight walkthroughs & feature tips',
-                        color: SDESColors.cyan,
-                        trailingBadge: '${tutorial.completedFlows.length}/${kMobileTutorialFlows.length}',
-                        onTap: () => TutorialHubSheet.open(context),
-                      ),
-                      _MenuTile(
-                        icon: Icons.tune_rounded,
-                        label: 'Change Device Setup / Welcome',
-                        subtitle: 'Re-select Mobile, Laptop, or Browser Extension',
-                        color: SDESColors.violet,
-                        onTap: () => _push(context, const OnboardingScreen()),
-                      ),
-                      const SizedBox(height: 20),
-
-                      Center(
-                        child: Text(
-                          'SDES • Strict Discipline Enforcement System',
-                          style: SDESFonts.mono(size: 10, color: SDESColors.textMuted),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 120),
+                      children: [
+                        _MenuTile(
+                          icon: Icons.tune_rounded,
+                          label: 'Change mode',
+                          subtitle: social ? 'Social media control' : 'Goals & discipline',
+                          color: SDESColors.violet,
+                          onTap: () => _push(context, const OnboardingScreen()),
+                        ),
+                        if (!social)
+                          _MenuTile(
+                            icon: Icons.notifications_paused_rounded,
+                            label: 'Social media control',
+                            subtitle: 'Pause distracting apps between sessions',
+                            color: const Color(0xff13786a),
+                            onTap: () => _push(context, const SocialHome()),
+                          ),
+                        if (!social)
+                          _MenuTile(
+                            art: const SdesCoin(size: 34),
+                            label: 'Ego Coins',
+                            subtitle: 'Daily rewards, balance and shop',
+                            color: SDESColors.amber,
+                            onTap: () => CoinShop.open(context),
+                          ),
+                        if (defaultTargetPlatform == TargetPlatform.android)
+                          _MenuTile(
+                            icon: Icons.bolt_rounded,
+                            label: 'Ego',
+                            subtitle: 'Choose from five 3D and four 2D guardians',
+                            color: SDESColors.violet,
+                            onTap: () async {
+                              try {
+                                await const MethodChannel('com.sdes.focus/blocker')
+                                    .invokeMethod<void>('openEgo');
+                              } on PlatformException {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Could not open Ego. Try again.')),
+                                  );
+                                }
+                              }
+                            },
+                          ),
+                        _MenuTile(
+                          icon: Icons.palette_outlined,
+                          label: 'Status bar color',
+                          subtitle: settings.barName,
+                          color: SDESColors.violet,
+                          onTap: () => showModalBottomSheet<void>(
+                            context: context,
+                            showDragHandle: true,
+                            useSafeArea: true,
+                            builder: (ctx) => SafeArea(
+                                child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+                              child: Consumer<SettingsProvider>(
+                                  builder: (_, prefs, __) =>
+                                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                        Text('Status bar color', style: SDESFonts.display()),
+                                        const SizedBox(height: 16),
+                                        Wrap(spacing: 10, runSpacing: 8, children: [
+                                          for (final color in SettingsProvider.statusBarColors.entries)
+                                            ChoiceChip(
+                                              label: Text(color.key),
+                                              backgroundColor: Color(color.value),
+                                              selectedColor: Color(color.value),
+                                              labelStyle: SDESFonts.body(
+                                                  size: 14,
+                                                  weight: FontWeight.w700,
+                                                  color: ThemeData.estimateBrightnessForColor(
+                                                              Color(color.value)) ==
+                                                          Brightness.dark
+                                                      ? Colors.white
+                                                      : SDESColors.ink),
+                                              showCheckmark: false,
+                                              side: BorderSide(
+                                                  width: 2,
+                                                  color: prefs.barName == color.key
+                                                      ? SDESColors.violetLight
+                                                      : Colors.transparent),
+                                              selected: prefs.barName == color.key,
+                                              onSelected: (_) => prefs.setStatusBar(color.key),
+                                            ),
+                                        ]),
+                                        const SizedBox(height: 18),
+                                        FilledButton(
+                                            onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+                                      ])),
+                            )),
+                          ),
+                        ),
+                        if (!social)
+                          _MenuTile(
+                            key: tutorial.keyFor('more_ecosystem_card'),
+                            icon: Icons.devices_rounded,
+                            label: isMobileOnly ? 'Add a laptop' : 'Laptop connection',
+                            subtitle: isMobileOnly
+                                ? 'Pair over Wi-Fi with a QR code'
+                                : app.isConnected
+                                    ? 'Connected to ${app.desktopName}'
+                                    : cloud.isCloudDesktopConnected
+                                        ? 'Cloud connected'
+                                        : 'Scan a QR code or enter a pairing token',
+                            color: desktopConnected ? SDESColors.emerald : SDESColors.violet,
+                            onTap: () => _push(
+                                context,
+                                isMobileOnly
+                                    ? const OnboardingScreen(addLaptop: true)
+                                    : const ConnectionCenterScreen()),
+                          ),
+                        _SectionHeader(title: social ? 'APP PROTECTION' : 'PLANNING & SHIELD'),
+                        _MenuTile(
+                          icon: Icons.verified_user_rounded,
+                          label: 'Shield Permissions',
+                          subtitle: perms.blockingReady
+                              ? 'Usage Access & Display Over Apps ready — blocking active'
+                              : 'Required: allow Usage Access & Display Over Apps (2 taps)',
+                          color: perms.blockingReady ? SDESColors.emerald : SDESColors.crimson,
+                          trailingBadge: perms.blockingReady ? 'READY' : 'FIX',
+                          onTap: () => _push(context, const PermissionsSetupScreen()),
+                        ),
+                        if (!social) ...[
+                          _MenuTile(
+                            icon: Icons.auto_awesome_rounded,
+                            label: 'Generate Schedule with AI',
+                            subtitle: isMobileOnly
+                                ? 'Mobile-Only AI Coach (ChatGPT, Gemini, Grok, Claude, Kimi)'
+                                : 'Cross-Device AI Coach (ChatGPT, Gemini, Grok, Claude, Kimi)',
+                            color: SDESColors.cyan,
+                            onTap: () => AiScheduleBridgeSheet.open(context),
+                          ),
+                          _MenuTile(
+                            icon: Icons.flash_on_rounded,
+                            label: 'Quick Add Block',
+                            subtitle: 'Create an instant focus block in seconds',
+                            color: SDESColors.amber,
+                            onTap: () => _push(context, const QuickAddScreen()),
+                          ),
+                          const SizedBox(height: 12),
+                          const _SectionHeader(title: 'ALERTS & RECOVERY'),
+                          _MenuTile(
+                            key: tutorial.keyFor('more_alerts_section'),
+                            icon: Icons.notifications_active_rounded,
+                            label: 'Reminders',
+                            subtitle: 'Manage scheduled reminders & presets',
+                            color: SDESColors.cyan,
+                            onTap: () => _push(context, const RemindersScreen()),
+                          ),
+                          _MenuTile(
+                            icon: Icons.alarm_rounded,
+                            label: 'Alarms & Voice Alerts',
+                            subtitle: 'Wake-up schedules & spoken TTS alerts',
+                            color: SDESColors.amber,
+                            onTap: () => _push(context, const AlarmConfigScreen()),
+                          ),
+                          _MenuTile(
+                            icon: Icons.free_breakfast_rounded,
+                            label: 'Controlled Break',
+                            subtitle: 'Timed recovery before shield resumes',
+                            color: SDESColors.emerald,
+                            onTap: () => _push(context, const BreakScreen()),
+                          ),
+                          _MenuTile(
+                            icon: Icons.tune_rounded,
+                            label: 'Notification Style',
+                            subtitle: 'Minimal, detailed, or silent lockscreen alerts',
+                            color: SDESColors.violet,
+                            onTap: () => _push(context, const NotificationStyleScreen()),
+                          ),
+                          const SizedBox(height: 12),
+                          const _SectionHeader(title: 'PREFERENCES'),
+                          _MenuTile(
+                            icon: Icons.settings_rounded,
+                            label: 'Settings & Profile',
+                            subtitle: 'Profile, focus timers, enforcement & feedback',
+                            color: SDESColors.textSecondary,
+                            onTap: () => _push(context, const SettingsScreen()),
+                          ),
+                          _MenuTile(
+                            key: tutorial.keyFor('more_tutorials_tile'),
+                            icon: Icons.explore_rounded,
+                            label: 'Guided Tutorials & Tours',
+                            subtitle: 'Interactive spotlight walkthroughs & feature tips',
+                            color: SDESColors.cyan,
+                            trailingBadge: '${tutorial.completedFlows.length}/${kMobileTutorialFlows.length}',
+                            onTap: () => TutorialHubSheet.open(context),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        Center(
+                          child: Text(
+                            'SDES • Strict Discipline Enforcement System',
+                            style: SDESFonts.mono(size: 10, color: SDESColors.textMuted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
         );
       },
     );
@@ -420,7 +347,7 @@ class _MenuTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(13),
               border: Border.all(color: color.withOpacity(0.28)),
             ),
-            child: art == null ? Icon(icon, size: 20, color: color) : Center(child:art),
+            child: art == null ? Icon(icon, size: 20, color: color) : Center(child: art),
           ),
           const SizedBox(width: 14),
           Expanded(

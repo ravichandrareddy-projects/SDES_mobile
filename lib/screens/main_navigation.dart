@@ -11,6 +11,8 @@ import '../providers/system_permissions_provider.dart';
 import '../providers/tutorial_provider.dart';
 import '../widgets/spotlight_tutorial_overlay.dart';
 import 'today_screen.dart';
+import 'social_home.dart';
+import 'connection_center_screen.dart';
 import 'schedule_screen.dart';
 import 'app_restrictions_screen.dart';
 import 'more_screen.dart';
@@ -18,7 +20,8 @@ import 'more_screen.dart';
 /// Clean 4-tab SDES Mobile shell (Home with Focus Timer, Schedule, Shield, More)
 /// with zero overlapping floating Speed Dial clutter.
 class MainNavigation extends StatefulWidget {
-  const MainNavigation({super.key});
+  final bool openPairing;
+  const MainNavigation({super.key, this.openPairing = false});
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
@@ -42,37 +45,46 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
   void _back(bool didPop, Object? result) {
     if (didPop) return;
     final tutorial = context.read<TutorialProvider>();
-    if (tutorial.isTourActive) {
+    if (!_social && tutorial.isTourActive) {
       tutorial.skipTour();
-    } else if (tutorial.contextualPrompt != null) {
+    } else if (!_social && tutorial.contextualPrompt != null) {
       tutorial.dismissContextualPrompt();
     } else if (_tabs.length > 1) {
       setState(() {
         _tabs.removeLast();
       });
-      tutorial.onTabChanged(_currentIndex);
+      if (!_social) tutorial.onTabChanged(_currentIndex);
     }
   }
 
-  final List<Widget> _screens = const [
-    TodayScreen(),
-    ScheduleScreen(),
-    AppRestrictionsScreen(),
-    MoreScreen(),
-  ];
+  late bool _social;
+  List<Widget> get _screens => _social
+      ? const [SocialHome(), MoreScreen()]
+      : const [
+          TodayScreen(),
+          ScheduleScreen(),
+          AppRestrictionsScreen(),
+          MoreScreen(),
+        ];
 
   @override
   void initState() {
     super.initState();
+    _social = context.read<SettingsProvider>().socialOnly;
     WidgetsBinding.instance.addObserver(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _wireDesktopSync();
       context.read<SystemPermissionsProvider>().refresh();
 
       final tutorial = context.read<TutorialProvider>();
-      tutorial.attachTabSwitcher(_visit);
-      tutorial.maybeStartWelcomeOnFirstLaunch();
+      if (!_social) tutorial.attachTabSwitcher(_visit);
+      if (widget.openPairing && !_social) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const ConnectionCenterScreen()));
+      } else if (!_social) {
+        tutorial.maybeStartWelcomeOnFirstLaunch();
+      }
     });
   }
 
@@ -119,9 +131,18 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
+    final social = context.select<SettingsProvider, bool>((s) => s.socialOnly);
+    if (social != _social) {
+      _social = social;
+      _tabs
+        ..clear()
+        ..add(0);
+      final tutorial = context.read<TutorialProvider>();
+      tutorial.attachTabSwitcher(_social ? null : _visit);
+    }
     final tint = Color(context.select<SettingsProvider, int>((s) => s.barColor));
     final dark = ThemeData.estimateBrightnessForColor(tint) == Brightness.dark;
-    final tutorialOpen =
+    final tutorialOpen = !_social &&
         context.select<TutorialProvider, bool>((t) => t.isTourActive || t.contextualPrompt != null);
     return PopScope<Object?>(
       canPop: _currentIndex == 0 && !tutorialOpen,
@@ -137,13 +158,27 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
                   TickerMode(enabled: _currentIndex == i, child: _screens[i])
               ],
             ),
-            bottomNavigationBar: SDESBottomNav(
-              currentIndex: _currentIndex,
-              onTap: (i) {
-                _visit(i);
-                context.read<TutorialProvider>().onTabChanged(i);
-              },
-            ),
+            bottomNavigationBar: _social
+                ? NavigationBar(
+                    backgroundColor: Colors.white,
+                    indicatorColor: const Color(0xffd2f3e6),
+                    selectedIndex: _currentIndex,
+                    onDestinationSelected: _visit,
+                    destinations: const [
+                      NavigationDestination(
+                          icon: Icon(Icons.home_outlined),
+                          selectedIcon: Icon(Icons.home_rounded, color: Color(0xff143a42)),
+                          label: 'Home'),
+                      NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'More'),
+                    ],
+                  )
+                : SDESBottomNav(
+                    currentIndex: _currentIndex,
+                    onTap: (i) {
+                      _visit(i);
+                      context.read<TutorialProvider>().onTabChanged(i);
+                    },
+                  ),
           ),
           Positioned(
               top: 0,
@@ -159,7 +194,7 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
                 ),
                 child: ColoredBox(color: tint),
               ))),
-          const SpotlightTutorialOverlay(),
+          if (!_social) const SpotlightTutorialOverlay(),
         ],
       ),
     );

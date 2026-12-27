@@ -112,6 +112,27 @@ class _TodayScreenState extends State<TodayScreen> {
                     onPressed: () => TutorialHubSheet.open(context),
                     icon: const Icon(Icons.help_outline_rounded)),
               ]),
+              if (profile.goal.trim().isNotEmpty)
+                Container(
+                    margin: const EdgeInsets.only(top: 6, bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        gradient: const LinearGradient(colors: [Color(0xff362870), Color(0xff6049c8)])),
+                    child: Row(children: [
+                      const Icon(Icons.flag_rounded, color: Color(0xffa8f9dc)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('MY GOAL',
+                            style:
+                                SDESFonts.mono(size: 10, letterSpacing: 1.4, color: const Color(0xffb5f6e9))),
+                        Text(profile.goal,
+                            style: SDESFonts.display(size: 18, color: Colors.white),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis)
+                      ]))
+                    ])),
               Row(children: [
                 Expanded(
                     child: InkWell(

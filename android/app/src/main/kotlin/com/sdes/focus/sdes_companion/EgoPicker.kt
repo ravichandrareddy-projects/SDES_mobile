@@ -17,7 +17,10 @@ internal enum class Ego(val title: String, val move: String, val callout: String
     VOLT("Volt", "Chain lightning", "POWER THROUGH", "#7CDAFF"),
     NOVA("Nova", "Orbit burst", "KEEP YOUR AIM", "#FF9FCE"),
     ASTRA("Astra 3D", "Crescent strike", "STAY ON COURSE", "#87F8F1", "astra"),
-    REAPER_3D("Reaper 3D", "Soul harvest", "CUT THE NOISE", "#84FFD2", "reaper");
+    REAPER_3D("Reaper 3D", "Soul harvest", "CUT THE NOISE", "#84FFD2", "reaper"),
+    KITSUNE_3D("Kitsune 3D", "Foxfire volley", "STAY SHARP", "#FFB77E", "kitsune"),
+    VOLT_3D("Volt 3D", "Arc discharge", "POWER THROUGH", "#7CDAFF", "volt"),
+    NOVA_3D("Nova 3D", "Gravity well", "KEEP YOUR AIM", "#FF9FCE", "nova");
 
     companion object {
         fun selected(ctx: Context): Ego {
@@ -83,7 +86,7 @@ internal object EgoPicker {
             setPadding(dp(6), dp(14), dp(6), dp(14))
         }
         fun update() {
-            move.text = chosen.move + "   ·   " + chosen.callout.lowercase()
+            move.text = chosen.title + "   ·   " + chosen.move
             move.setTextColor(Color.parseColor(chosen.accent))
             replay.visibility = if (motion.isChecked && scene.motionAllowed()) View.VISIBLE else View.GONE
             save.background = pill(chosen.accent)
@@ -100,8 +103,24 @@ internal object EgoPicker {
         }
         fun row() = LinearLayout(ctx).also { column.addView(it, -1, -2) }
         fun cell() = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4),dp(4),dp(4),dp(4)) }
-        for (pair in Ego.values().toList().chunked(2)) {
+        val dimensions = row()
+        val two = button("2D")
+        val three = button("3D")
+        dimensions.addView(two, cell())
+        dimensions.addView(three, cell())
+        val optionRows = mutableListOf<Pair<Boolean,View>>()
+        fun showGroup(spatial: Boolean) {
+            optionRows.forEach { (group, view) -> view.visibility = if (group == spatial) View.VISIBLE else View.GONE }
+            for ((item, active) in listOf(two to !spatial, three to spatial)) {
+                item.background = pill(if (active) "#6551BC" else "#221F43")
+                item.isSelected = active
+            }
+        }
+        two.setOnClickListener { showGroup(false) }
+        three.setOnClickListener { showGroup(true) }
+        for (spatial in listOf(false,true)) for (pair in Ego.values().filter { (it.sceneId != null) == spatial }.chunked(2)) {
             val line = row()
+            optionRows.add(spatial to line)
             for (ego in pair) {
                 val item = button(ego.title)
                 options[ego] = item
@@ -109,6 +128,7 @@ internal object EgoPicker {
                 line.addView(item, cell())
             }
         }
+        showGroup(chosen.sceneId != null)
         column.addView(motion, -1, -2)
         motion.setOnCheckedChangeListener { _, _ -> update() }
         val controls = row()

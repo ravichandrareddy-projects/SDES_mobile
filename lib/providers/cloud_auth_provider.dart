@@ -315,7 +315,19 @@ class CloudAuthProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  bool _enabled = true;
+  void setSyncEnabled(bool enabled) {
+    if (_enabled==enabled) return;
+    _enabled=enabled;
+    if(!enabled) {
+      _stopLoop();
+    } else if (isSignedIn) {
+      _startLoop();
+    }
+  }
+
   void _startLoop() {
+    if (!_enabled) return;
     _stopLoop();
     unawaited(syncCloudNow());
     _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
@@ -366,7 +378,7 @@ class CloudAuthProvider extends ChangeNotifier {
   }
 
   Future<void> syncCloudNow() async {
-    if (!isConfigured || _syncing) return;
+    if (!_enabled || !isConfigured || _syncing) return;
     final session = await _ensureFreshToken();
     if (session == null) return;
 

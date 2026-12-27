@@ -185,8 +185,8 @@ class DesktopSyncService {
     String host,
     int port,
   ) async {
-    final uri = Uri.parse('http://$host:$port/health');
     try {
+      final uri = Uri.http('$host:$port','/health');
       final res = await http.get(uri).timeout(_timeout);
       if (res.statusCode == 200) {
         String? name;

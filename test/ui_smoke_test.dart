@@ -56,6 +56,39 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  testWidgets('Purpose cards lead to a simplified social Home and can switch back to goals', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_wrap(const OnboardingScreen()));
+    await tester.tap(find.text('Social media control'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open social controls'));
+    await tester.pumpAndSettle();
+    expect(find.text('Take a scroll break'), findsOneWidget);
+    expect(find.byType(ScheduleScreen, skipOffstage: false), findsNothing);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change mode'), findsOneWidget);
+    expect(find.text('Quick Add Block'), findsNothing);
+    await tester.tap(find.text('Change mode'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Goals & discipline'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Goals & discipline'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Learn Python');
+    await tester.tap(find.text('Start on my phone'));
+    await tester.pumpAndSettle();
+    expect(find.text('Learn Python'), findsOneWidget);
+    expect(find.byType(TodayScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('compact Home shows metrics and navigates weeks and dates', (tester) async {
     tester.view.physicalSize = const Size(320, 740);
     tester.view.devicePixelRatio = 1;

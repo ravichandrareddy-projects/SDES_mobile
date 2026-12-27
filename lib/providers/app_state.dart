@@ -80,6 +80,22 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _syncEnabled = true;
+  int _epoch = 0;
+  bool _requestPending = false;
+  static const _inactive = DesktopSyncResult(ok: false, error: 'Desktop sync is off.');
+
+  void setSyncEnabled(bool enabled) {
+    if (_syncEnabled == enabled) return;
+    _syncEnabled = enabled;
+    stopLiveSync();
+    _isConnected = _isSynced = false;
+    _syncStatus = enabled && isPaired ? 'RECONNECTING' : 'OFFLINE';
+    _lastError = null;
+    if (enabled && isPaired && _onSnapshot != null) startLiveSync();
+    notifyListeners();
+  }
+
   void attachSyncCallbacks({
     required DesktopSnapshotCallback onSnapshot,
     required bool Function() isBlocking,
@@ -128,14 +144,22 @@ class AppStateProvider extends ChangeNotifier {
 
   /// Verifies LAN reachability + token auth, persists pairing, and starts 5s live heartbeat.
   Future<DesktopSyncResult> pairAndConnect(DesktopPairingCredentials creds) async {
-    _isSyncing = true;
+    if (!_syncEnabled) return _inactive;
+    if (!creds.isValid || creds.port > 65535 || RegExp(r'[\s/@?#]').hasMatch(creds.host)) {
+      return const DesktopSyncResult(ok: false, error: 'Check the desktop address and port.');
+    }
+    stopLiveSync();
+    final epoch = _epoch;
+    _isSyncing = _requestPending = true;
     _lastError = null;
     notifyListeners();
 
     // 1. Check /health reachability first for crisp diagnostics
     final (healthOk, discoveredName, healthErr) =
         await DesktopSyncService.checkHealth(creds.host, creds.port);
+    if (epoch != _epoch) return _inactive;
     if (!healthOk) {
+      _requestPending = false;
       _isSyncing = false;
       _isConnected = false;
       _syncStatus = 'OFFLINE';
@@ -158,6 +182,8 @@ class AppStateProvider extends ChangeNotifier {
       installedApps: _mobileAppsProvider?.call(),
     );
 
+    if (epoch != _epoch) return _inactive;
+    _requestPending = false;
     _isSyncing = false;
     if (res.ok && res.snapshot != null) {
       _host = effectiveCreds.host;
@@ -166,6 +192,7 @@ class AppStateProvider extends ChangeNotifier {
       _desktopName = res.snapshot!.desktopName;
       _consecutiveFailures = 0;
       await _savePairing();
+      if (epoch != _epoch) return _inactive;
       _applySnapshot(res.snapshot!);
       startLiveSync();
     } else {
@@ -179,7 +206,7 @@ class AppStateProvider extends ChangeNotifier {
 
   void startLiveSync() {
     _syncTimer?.cancel();
-    if (!isPaired) return;
+    if (!_syncEnabled || !isPaired) return;
     // Trigger immediate sync and poll every 5s (Desktop timeout is 15s)
     unawaited(syncNow());
     _syncTimer = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -195,6 +222,8 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   void stopLiveSync() {
+    _epoch++;
+    _requestPending = _isSyncing = false;
     _syncTimer?.cancel();
     _syncTimer = null;
   }
@@ -204,10 +233,13 @@ class AppStateProvider extends ChangeNotifier {
     if (creds == null) {
       return const DesktopSyncResult(ok: false, error: 'Not paired with Desktop yet.');
     }
-    if (_isSyncing && silent) {
+    if (!_syncEnabled) return _inactive;
+    if (_requestPending) {
       return const DesktopSyncResult(ok: false, error: 'Sync already in progress.');
     }
 
+    final epoch = _epoch;
+    _requestPending = true;
     if (!silent) {
       _isSyncing = true;
       notifyListeners();
@@ -221,9 +253,11 @@ class AppStateProvider extends ChangeNotifier {
       installedApps: _mobileAppsProvider?.call(),
     );
 
+    if (epoch != _epoch) return _inactive;
+    _requestPending = false;
     _isSyncing = false;
     if (res.ok && res.snapshot != null) {
-      if (pendingV > 0) _pendingViolationsToPush = 0;
+      if (pendingV > 0) _pendingViolationsToPush -= pendingV;
       _consecutiveFailures = 0;
       _lastError = null;
       _applySnapshot(res.snapshot!);
@@ -266,6 +300,8 @@ class AppStateProvider extends ChangeNotifier {
 
   Future<void> disconnect() async {
     stopLiveSync();
+    _desktopInstalledApps = [];
+    _pendingViolationsToPush = 0;
     _host = '';
     _token = '';
     _port = 4721;

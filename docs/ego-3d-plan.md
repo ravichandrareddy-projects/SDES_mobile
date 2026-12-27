@@ -1,15 +1,15 @@
 # SDES Ego in 3D
 
-## Android 1.7.0
+## Android 1.8.0
 
-In **More → Ego**, select **Reaper 3D** or **Astra 3D** and tap **Save** to use the guardian on real blocks. **Settings & Profile → Testing** remains a separate, interactive rehearsal with the SDES logo.
+In **More → Ego**, open **3D**, select **Kitsune**, **Volt**, **Nova**, **Reaper** or **Astra** and tap **Save** to use the guardian on real blocks. **Settings & Profile → Testing** remains a separate, interactive rehearsal with the SDES logo.
 
 The native overlay owns the opaque background, Home control, end time and schedule title. The illustration loads from bundled assets after the overlay attaches. Only the selected rig ID, app icon and three cosmetic flags enter the local WebView. A renderer failure or timeout switches to Reaper 2D. The service releases the WebView when the overlay disappears. The 2D scenes use the same native title reveal.
 
 ### Phone checks
 
 1. Preview Astra 3D, switch to Reaper 3D, then switch back and check that the correct weapon appears each time. Save Reaper 3D and start a short focus session named Python with a test app selected. Open the test app. Confirm the shield covers it, the three strikes split its icon, and Python becomes the headline.
-2. Replay the scene. Confirm the Home button remains accessible throughout. Repeat with Astra 3D and the four 2D guardians and with animation disabled.
+2. Replay the scene. Confirm the Home button remains accessible throughout. Repeat with the other four 3D guardians and the four 2D guardians and with animation disabled.
 3. Use Back and Go to Home separately. Check the launcher appears in both cases. Stop the timer and verify a session-only app is released.
 4. For a permanent rule, verify the active title appears during focus and the always-blocked message remains after the session ends.
 

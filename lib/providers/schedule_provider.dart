@@ -242,6 +242,21 @@ class ScheduleBlock {
     this.iosSelection,
   });
 
+  Map<String, dynamic> desktopPayload() => {
+        'taskName': title,
+        'startTime': DateFormat('HH:mm').format(start),
+        'endTime': DateFormat('HH:mm').format(end),
+        'deviceMode': deviceMode,
+        'allowedApps': allowedApps,
+        'allowedWebsites': allowedWebsites,
+        'allowedFiles': allowedFiles,
+        'mobileAllowedApps': mobileAllowedApps,
+      };
+  String get matchingKey => jsonEncode([
+        title.trim().toLowerCase(),
+        DateFormat('yyyy-MM-dd HH:mm').format(start),
+        DateFormat('yyyy-MM-dd HH:mm').format(end)
+      ]);
   bool get isLaptopStrict => deviceMode == 'laptop_strict';
 
   Map<String, dynamic> toJson() => {
@@ -303,7 +318,57 @@ class ScheduleBlock {
 class ScheduleProvider extends ChangeNotifier {
   static const _channel = MethodChannel('com.sdes.focus/blocker');
   final List<ScheduleBlock> _blocks = [];
-  List<ScheduleBlock> get blocks => List.unmodifiable(_blocks);
+  bool _social = false;
+  bool _mobileOnly = false;
+  bool _visible(ScheduleBlock b) => _social ? b.source == 'social' : b.source != 'social' || !b.isCompleted;
+  List<ScheduleBlock> get blocks => List.unmodifiable(_blocks.where(_visible));
+
+  ScheduleBlock? socialConflict(int minutes) {
+    final now = DateTime.now();
+    final end = now.add(Duration(minutes: minutes));
+    return blocks
+        .where((b) => !b.isCompleted && !b.isBreak && b.start.isBefore(end) && b.end.isAfter(now))
+        .firstOrNull;
+  }
+
+  Future<void> stopSocialPause() {
+    final now = DateTime.now();
+    for (final b in _blocks.where((b) => b.source == 'social' && b.contains(now))) {
+      _record(b.result(stop: now));
+      b.isCompleted = true;
+    }
+    return _changed();
+  }
+
+  Future<void> startSocialPause(int minutes) {
+    final start = DateTime.now();
+    final end = start.add(Duration(minutes: minutes));
+    final clock = DateFormat('h:mm a', 'en_US');
+    final rules = _settings!;
+    if (minutes <= 0 ||
+        socialConflict(minutes) != null ||
+        (rules.socialApps.isEmpty && rules.socialSelection == null)) return Future.value();
+    final b = ScheduleBlock(
+        id: 'social_${start.millisecondsSinceEpoch}',
+        title: 'Social pause',
+        category: 'Social',
+        source: 'social',
+        startTime: clock.format(start),
+        endTime: clock.format(end),
+        customApps: true,
+        blockedApps: rules.socialApps,
+        iosSelection: rules.socialSelection)
+      ..start = start
+      ..end = end;
+    return addBlock(b);
+  }
+
+  Future<void> clearDesktop() {
+    _onLaptop.clear();
+    _blocks.removeWhere((b) => b.source == 'desktop');
+    return _changed();
+  }
+
   SettingsProvider? _settings;
   Timer? _boundary;
   String? _published;
@@ -371,6 +436,8 @@ class ScheduleProvider extends ChangeNotifier {
 
   Future<void> init({SettingsProvider? settings}) async {
     _settings = settings;
+    _social = settings?.socialOnly ?? false;
+    _mobileOnly = settings?.isMobileOnly ?? false;
     final prefs = await SharedPreferences.getInstance();
     await inventory.restore(prefs);
     final savedDays = prefs.getString('focus_days');
@@ -389,11 +456,21 @@ class ScheduleProvider extends ChangeNotifier {
         debugPrint('Invalid schedule: $error');
       }
     }
+    if (_mobileOnly) _blocks.removeWhere((b) => b.source == 'desktop');
     settings?.addListener(_rulesChanged);
     await _changed();
   }
 
   void _rulesChanged() {
+    final social = _settings!.socialOnly;
+    final mobile = _settings!.isMobileOnly;
+    if (_social != social || _mobileOnly != mobile) {
+      _social = social;
+      _mobileOnly = mobile;
+      if (mobile) _blocks.removeWhere((b) => b.source == 'desktop');
+      unawaited(_changed());
+      return;
+    }
     unawaited(_publish());
     notifyListeners();
   }
@@ -401,12 +478,12 @@ class ScheduleProvider extends ChangeNotifier {
   // The schedule is a collection of one-shot intervals, earliest first.
   // For overlaps, the most recently started session owns the timer.
   ScheduleBlock? current(DateTime now) =>
-      _blocks.reversed.where((b) => b.contains(now) && !b.isBreak).firstOrNull;
+      _blocks.reversed.where((b) => _visible(b) && b.contains(now) && !b.isBreak).firstOrNull;
 
   ScheduleBlock? activeOrNextFocusBlock() {
     final now = DateTime.now();
     return current(now) ??
-        _blocks.where((b) => !b.isCompleted && !b.isBreak && b.start.isAfter(now)).firstOrNull;
+        _blocks.where((b) => _visible(b) && !b.isCompleted && !b.isBreak && b.start.isAfter(now)).firstOrNull;
   }
 
   Duration durationForBlock(ScheduleBlock b) {
@@ -432,11 +509,11 @@ class ScheduleProvider extends ChangeNotifier {
         'always': _settings?.alwaysBlockedPackages ?? const <String>[],
         'reports': [
           if (_reports.isNotEmpty) _reports.first.toJson(),
-          for (final b in _blocks)
+          for (final b in _blocks.where(_visible))
             if (!b.isCompleted && !b.isBreak && b.end.isAfter(now)) b.result().toJson(),
         ],
         'windows': [
-          for (final b in _blocks)
+          for (final b in _blocks.where(_visible))
             if (!b.isCompleted && !b.isBreak && !b.paused && b.end.isAfter(now))
               {
                 'id': b.id,
@@ -486,6 +563,11 @@ class ScheduleProvider extends ChangeNotifier {
     });
     DateTime? next;
     for (final b in _blocks) {
+      if (!_visible(b)) {
+        // Remember the plan without running its timers or scoring missed time.
+        if (!b.isCompleted) b.trackedFrom = null;
+        continue;
+      }
       if (!b.isCompleted && !b.end.isAfter(now)) {
         if (!b.isBreak && b.trackedFrom != null) _record(b.result());
         b.isCompleted = true;
@@ -523,7 +605,7 @@ class ScheduleProvider extends ChangeNotifier {
 
   Future<void> pauseCurrent() {
     final now = DateTime.now();
-    for (final b in _blocks.where((b) => b.contains(now) && !b.isBreak)) {
+    for (final b in _blocks.where((b) => _visible(b) && b.contains(now) && !b.isBreak)) {
       b.pause(now);
     }
     return _changed();
@@ -531,7 +613,7 @@ class ScheduleProvider extends ChangeNotifier {
 
   Future<void> stopCurrent() {
     final now = DateTime.now();
-    for (final b in _blocks.where((b) => b.contains(now) && !b.isBreak)) {
+    for (final b in _blocks.where((b) => _visible(b) && b.contains(now) && !b.isBreak)) {
       _record(b.result(stop: now));
       b.isCompleted = true;
       b.paused = false;
@@ -539,7 +621,24 @@ class ScheduleProvider extends ChangeNotifier {
     return _changed();
   }
 
+  final _onLaptop = <String>{};
+  List<ScheduleBlock> pendingForLaptop(DateTime now) {
+    if (_mobileOnly || _social) return [];
+    final seen = {..._onLaptop};
+    return _blocks
+        .where((b) =>
+            b.source != 'desktop' &&
+            !b.isBreak &&
+            !b.isCompleted &&
+            b.start.isAfter(now) &&
+            DateUtils.isSameDay(b.start, now) &&
+            DateUtils.isSameDay(b.end, now) &&
+            seen.add(b.matchingKey))
+        .toList();
+  }
+
   Future<void> syncDesktop(DesktopSyncSnapshot snap) async {
+    if (_mobileOnly || _social) return;
     final now = DateTime.now();
     final previous = {for (final b in _blocks.where((b) => b.source == 'desktop')) b.id: b};
     final incoming = <ScheduleBlock>[];
@@ -566,7 +665,24 @@ class ScheduleProvider extends ChangeNotifier {
       }
       incoming.add(b);
     }
-    if (snap.isActive) {
+    // One desktop task can be present in both the calendar and live fields.
+    final scheduled = incoming.where((b) => b.id == 'desktop_${snap.scheduleId}').firstOrNull;
+    if (snap.isActive && scheduled != null) {
+      final liveEnd = snap.endTimeMs;
+      if (liveEnd != null && liveEnd > now.millisecondsSinceEpoch) {
+        scheduled.end = DateTime.fromMillisecondsSinceEpoch(liveEnd);
+      }
+      if (scheduled.start.isAfter(now))
+        scheduled.start =
+            previous[scheduled.id]?.start.isBefore(now) == true ? previous[scheduled.id]!.start : now;
+      scheduled.deviceMode = snap.deviceMode;
+      scheduled.mobileAllowedApps = snap.mobileAllowedApps;
+      final prior = previous[scheduled.id];
+      if (prior != null && prior.start == scheduled.start) {
+        scheduled.copyProgress(prior);
+        scheduled.isCompleted = scheduled.isCompleted || prior.isCompleted;
+      }
+    } else if (snap.isActive) {
       final id = 'live_${snap.scheduleId}_${snap.startedAt ?? snap.endTimeMs ?? snap.taskName}';
       final old = previous[id];
       final end = snap.endTimeMs != null
@@ -590,6 +706,14 @@ class ScheduleProvider extends ChangeNotifier {
         ..end = end);
       if (old != null) incoming.last.copyProgress(old);
     }
+    _onLaptop
+      ..clear()
+      ..addAll(incoming.map((b) => b.matchingKey));
+    // The desktop echoes phone imports under new numeric IDs. Keep local IDs
+    // and custom app selections so a round trip never creates a second alarm.
+    final authored =
+        _blocks.where((b) => b.source == 'ai' || b.source == 'local').map((b) => b.matchingKey).toSet();
+    incoming.removeWhere((b) => authored.contains(b.matchingKey));
     for (final b in incoming) {
       if (b.end.isAfter(now))
         b.trackedFrom ??= (now.isBefore(b.start) ? b.start : now).millisecondsSinceEpoch;
@@ -603,7 +727,8 @@ class ScheduleProvider extends ChangeNotifier {
   }
 
   Future<void> importAiBlocks(List<ScheduleBlock> aiBlocks, {bool replaceToday = true}) {
-    if (replaceToday) _blocks.clear();
+    if (replaceToday)
+      _blocks.removeWhere((b) => !b.isCompleted && DateUtils.isSameDay(b.start, DateTime.now()));
     for (final b in aiBlocks) {
       b.resolve(DateTime.now());
       _blocks.add(b);

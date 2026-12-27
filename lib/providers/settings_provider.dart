@@ -50,18 +50,22 @@ class SettingsProvider extends ChangeNotifier {
   bool _maskSensitive = false;
 
   static const statusBarColors = {
-    'Lavender':0xffd6cff9, 'Sky':0xffc7e4ff, 'Mint':0xffbdebdc,
-    'Peach':0xffffd7c6, 'Plum':0xff563680, 'Midnight':0xff191638,
+    'Lavender': 0xffd6cff9,
+    'Sky': 0xffc7e4ff,
+    'Mint': 0xffbdebdc,
+    'Peach': 0xffffd7c6,
+    'Plum': 0xff563680,
+    'Midnight': 0xff191638,
   };
   String _barName = 'Lavender';
   String get barName => _barName;
   int get barColor => statusBarColors[_barName]!;
   Future<void> setStatusBar(String name) async {
     if (!statusBarColors.containsKey(name)) return;
-    _barName=name;
+    _barName = name;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('status_bar_color',name);
+    await prefs.setString('status_bar_color', name);
   }
 
   int _focusDurationMinutes = 50;
@@ -89,6 +93,30 @@ class SettingsProvider extends ChangeNotifier {
   int _serverPort = 4721;
   bool _autoSync = true;
   static const MethodChannel _blockerChannel = MethodChannel('com.sdes.focus/blocker');
+
+  bool _socialOnly = false;
+  bool get socialOnly => _socialOnly;
+  List<String> _socialApps = [];
+  List<String> get socialApps => List.unmodifiable(_socialApps);
+  String? _socialSelection;
+  String? get socialSelection => _socialSelection;
+
+  Future<void> selectSocialApps(List<String> apps, {String? iosSelection}) async {
+    _socialApps = apps.toSet().toList();
+    _socialSelection = iosSelection;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('social_apps', _socialApps);
+    if (iosSelection != null) await prefs.setString('social_ios', iosSelection);
+    notifyListeners();
+  }
+
+  Future<void> choosePurpose(
+      {required bool socialOnly, required bool laptop, required bool extension}) async {
+    _socialOnly = socialOnly;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('sdes_social_only', socialOnly);
+    await setDeviceScope(useDesktop: laptop && !socialOnly, useExtension: extension);
+  }
 
   bool _useDesktopCompanion = false;
   bool _useBrowserExtension = false;
@@ -161,8 +189,8 @@ class SettingsProvider extends ChangeNotifier {
     required bool useDesktop,
     required bool useExtension,
   }) async {
-    _useDesktopCompanion = useDesktop;
-    _useBrowserExtension = useDesktop ? useExtension : false;
+    _useDesktopCompanion = useDesktop && !_socialOnly;
+    _useBrowserExtension = _useDesktopCompanion ? useExtension : false;
     await _persist();
     notifyListeners();
   }
@@ -177,7 +205,7 @@ class SettingsProvider extends ChangeNotifier {
       } catch (_) {}
     }
     final bar = prefs.getString('status_bar_color');
-    if (bar != null && statusBarColors.containsKey(bar)) _barName=bar;
+    if (bar != null && statusBarColors.containsKey(bar)) _barName = bar;
     _focusDurationMinutes = prefs.getInt('sdes_focus_mins') ?? _focusDurationMinutes;
     _breakDurationMinutes = prefs.getInt('sdes_break_mins') ?? _breakDurationMinutes;
     _speakResults = prefs.getBool('sdes_speak_results') ?? _speakResults;
@@ -187,7 +215,10 @@ class SettingsProvider extends ChangeNotifier {
     _lockscreenCountdown = prefs.getBool('sdes_lockscreen_cd') ?? _lockscreenCountdown;
     _ambientAnimations = prefs.getBool('sdes_ambient_anim') ?? _ambientAnimations;
     _hapticFeedback = prefs.getBool('sdes_haptic') ?? _hapticFeedback;
-    _useDesktopCompanion = prefs.getBool('sdes_use_desktop_v1') ?? false;
+    _socialOnly = prefs.getBool('sdes_social_only') ?? false;
+    _socialApps = prefs.getStringList('social_apps') ?? [];
+    _socialSelection = prefs.getString('social_ios');
+    _useDesktopCompanion = !_socialOnly && (prefs.getBool('sdes_use_desktop_v1') ?? false);
     _useBrowserExtension = prefs.getBool('sdes_use_extension_v1') ?? false;
     _blockAllDuringFocus = prefs.getBool('sdes_block_all_focus_v1') ?? false;
     _strictWhitelist

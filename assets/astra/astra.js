@@ -21,7 +21,7 @@
   const lit = color => new T.MeshBasicMaterial({color});
   const pearl = mat(0xf0efff,.30), navy = mat(0x262451), armor = mat(0x6862bb,.46);
   const gold = mat(0xffbc58,.52,.25), midnight = mat(0x090c23,.28,.16);
-  const cyan = lit(0x76fff2), lilac=lit(0xb096ff), amber=lit(0xffde95);
+  const cyan = lit(({kitsune:0xffad51,volt:0x58ecff,nova:0xff81cb})[location.hash.slice(1)] || 0x76fff2), lilac=lit(0xb096ff), amber=lit(0xffde95);
   const cloth=mat(0x5935ba,.09,.56), teal=mat(0x28cfc2,.35);
   const unitBall = new T.SphereGeometry(1,20,14);
   const unitBlock = new T.BoxGeometry();
@@ -207,10 +207,11 @@
     }
     return {rig,crest,animate};
   }
-  const reaper=location.hash==='#reaper';
-  const {rig,crest,animate}=reaper ? window.buildReaper({
-    T,stage,node,mesh,ball,gem,hoop,shape,align,V,mat,lit,unitRod,unitBlock
-  }) : buildAstra();
+  const id=location.hash.slice(1);
+  const tools={T,stage,node,mesh,ball,gem,hoop,shape,align,V,mat,lit,unitRod,unitBlock};
+  const companion=['kitsune','volt','nova'].includes(id);
+  const {rig,crest,animate}=companion ? window.buildCompanion(id,tools)
+    : id==='reaper' ? window.buildReaper(tools) : buildAstra();
 
   // Each plate shares the original tile's UVs. The two cuts light up in the
   // same order as the blade sweeps before the third strike releases the pieces.
@@ -314,13 +315,14 @@
     target.visible=split<1;
     target.position.set(1.005+.155*hit,.04+.032*sin(3*t),.18-.12*hit);
     target.rotation.set(-.085-hit*.33,-.18+hit*.58,-.045+hit*.28);
+    if(id==="nova")target.rotation.z+=5*split;
     seams.forEach((line,i)=>{
       line.visible=t>=impactTimes[i] && split<.005;
       line.scale.y=.012+.028*hit;
     });
     for(const {part,dx,dy,i} of parts){
       const side=i%2?1:-1;
-      const push=.22+split*(.37+.04*i);
+      const push=id==='nova' ? (.22+.27*sin(split*PI))*(1-split) : .22+split*(.37+.04*i);
       part.position.set(dx*push,dy*push+.16*sin(split*PI)-.34*split*split,side*.43*split);
       part.rotation.set(-dy*split*1.98,dx*split*1.67,side*split*.93);
       part.scale.setScalar(1-smooth(.38,1,split));
@@ -340,7 +342,7 @@
       star.scale.set(.035*hit,.085*hit,.026*hit);
     });
     impactLight.intensity=hit*2.7;
-    slash.visible=hit>.12;
+    slash.visible=!companion && hit>.12;
     slash.position.set(1,.04,.63);
     slash.scale.set(.86,.045*hit,.045*hit);
     slash.rotation.z=index===1?-.64:.55;
@@ -359,7 +361,9 @@
   }
   const wave=new T.MeshBasicMaterial({color:0x8af9ff,transparent:true,depthWrite:false});
   const characterMaterials=new Set();
-  rig.traverse(o=>{if(o.material)characterMaterials.add(o.material);});
+  rig.traverse(o=>{
+    if(o.material)for(const m of [o.material].flat())characterMaterials.add(m);
+  });
   function resize(){
     renderer.setSize(Math.max(1,innerWidth),Math.max(1,innerHeight),false);
     view();pose(time);

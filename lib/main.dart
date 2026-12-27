@@ -64,6 +64,12 @@ void main() async {
         settingsProvider.installedApps.map((a) => {'name': a.name, 'packageName': a.packageName}).toList(),
     blockingActiveGetter: () => focusProvider.state == FocusState.running,
   );
+  void updateSync() {
+    appState.setSyncEnabled(settingsProvider.useDesktopCompanion);
+    cloudAuthProvider.setSyncEnabled(settingsProvider.useDesktopCompanion);
+  }
+  updateSync();
+  settingsProvider.addListener(updateSync);
   await cloudAuthProvider.init();
 
   final tutorialProvider = TutorialProvider();

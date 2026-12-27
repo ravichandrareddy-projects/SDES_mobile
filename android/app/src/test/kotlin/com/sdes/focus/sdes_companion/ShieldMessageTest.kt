@@ -8,7 +8,7 @@ class ShieldMessageTest {
         assertNull(Ego.valueOf("REAPER").sceneId)
         assertEquals("reaper", Ego.valueOf("REAPER_3D").sceneId)
         assertEquals("astra", Ego.valueOf("ASTRA").sceneId)
-        assertEquals(2, Ego.values().count { it.sceneId != null })
+        assertEquals(setOf("astra", "reaper", "kitsune", "volt", "nova"), Ego.values().mapNotNull { it.sceneId }.toSet())
     }
 
     @Test fun promotesTheCurrentGoalWhenTheAttackFinishes() {
