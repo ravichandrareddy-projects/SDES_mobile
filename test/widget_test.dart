@@ -68,9 +68,34 @@ void main() {
     expect(history.streak(DateTime(2027, 1, 5)), 0);
     history.record(SessionReport('b', 'Read', today.millisecondsSinceEpoch, 60000, 60000, false));
     final restored = FocusHistory()..restore(history.encode());
-    expect(restored.streak(today), 36);
+    expect(restored.streak(today), 35);
     expect(restored.on(today).score, 50);
     expect(restored.on(today).completed, 1);
+  });
+
+  test('six perfect days, holiday and eighth day count as seven', () {
+    final history = FocusHistory();
+    for (final day in [1, 2, 3, 4, 5, 6, 8]) {
+      history.record(
+          SessionReport('day$day', 'Read', DateTime(2027, 1, day).millisecondsSinceEpoch, 100, 100, false));
+    }
+    expect(history.on(DateTime(2027, 1, 7)).grade, DayGrade.rest);
+    expect(history.streak(DateTime(2027, 1, 7)), 6);
+    expect(history.streak(DateTime(2027, 1, 8)), 7);
+    expect(history.streak(DateTime(2027, 1, 8), pendingToday: true), 6);
+    expect(history.on(DateTime(2027, 1, 8)).withPending(100).grade, DayGrade.green);
+    expect(const FocusDay(planned: 100, focused: 49).grade, DayGrade.yellow);
+    expect(const FocusDay(planned: 100).grade, DayGrade.empty);
+    history.record(SessionReport('bad', 'Read', DateTime(2027, 1, 9).millisecondsSinceEpoch, 100, 0, true));
+    expect(history.streak(DateTime(2027, 1, 10)), 0);
+  });
+
+  test('status bar choice persists after reopening', () async {
+    await settings.setStatusBar('Midnight');
+    final restored = SettingsProvider();
+    await restored.init();
+    expect(restored.barName, 'Midnight');
+    restored.dispose();
   });
 
   test('retained reports migrate into daily totals only once', () async {

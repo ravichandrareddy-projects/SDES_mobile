@@ -22,6 +22,10 @@ class MainActivity: FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BLOCKER_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                "openEgo" -> {
+                    EgoPicker.show(this)
+                    result.success(null)
+                }
                 "listApps" -> Thread {
                     try {
                         result.success(AppCatalog(applicationContext).list())

@@ -107,13 +107,29 @@ class ScheduleForegroundService : Service() {
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
             val params = WindowManager.LayoutParams(-1, -1, type,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.OPAQUE)
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+                PixelFormat.OPAQUE
+            ).apply {
+                // Paint behind the system bars. Only the controls respect safe insets.
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                windowAnimations = 0
+                if (Build.VERSION.SDK_INT >= 30) {
+                    setFitInsetsTypes(0)
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+            }
             val view = ShieldView.create(ui, pkg, if (pkg in plan.always) null else active) {
                 try {
                     startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    currentForegroundPkg = null
-                    removeOverlay()
+                    // Keep the opaque cover up until the launcher takes over.
+                    // Removing it immediately exposes the video during the home transition.
                 } catch (error: Exception) {
                     Log.w(TAG, "Cannot open launcher", error)
                 }

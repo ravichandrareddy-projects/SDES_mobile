@@ -1,0 +1,133 @@
+package com.sdes.focus.sdes_companion
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.widget.*
+
+internal enum class Ego(val title: String, val move: String, val callout: String, val accent: String) {
+    REAPER("Reaper", "Triple scythe", "CUT THE NOISE", "#79EFCD"),
+    KITSUNE("Kitsune", "Twin stars", "STAY SHARP", "#FFB77E"),
+    VOLT("Volt", "Chain lightning", "POWER THROUGH", "#7CDAFF"),
+    NOVA("Nova", "Orbit burst", "KEEP YOUR AIM", "#FF9FCE");
+
+    companion object {
+        fun selected(ctx: Context): Ego {
+            val name = FocusScheduler.prefs(ctx).getString("ego", null)
+            return values().firstOrNull { it.name == name } ?: REAPER
+        }
+    }
+}
+
+// The preview uses the same renderer as a block, without activating a focus window.
+internal object EgoPicker {
+    fun show(activity: Activity) {
+        val prefs = FocusScheduler.prefs(activity)
+        var chosen = Ego.selected(activity)
+        val dialog = Dialog(activity, android.R.style.Theme_Material_NoActionBar)
+        val ctx = dialog.context
+        fun dp(n: Int) = (n * ctx.resources.displayMetrics.density).toInt()
+        fun pill(color: String) = GradientDrawable().apply {
+            setColor(Color.parseColor(color))
+            cornerRadius = dp(20).toFloat()
+        }
+        val column = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(18), dp(20), dp(22))
+        }
+        fun label(size: Float, caption: String) = TextView(ctx).apply {
+            text = caption
+            textSize = size
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            column.addView(this, -1, -2)
+        }
+        fun button(title: String) = Button(ctx).apply {
+            text = title
+            isAllCaps = false
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = pill("#302951")
+            setPadding(dp(6),dp(8),dp(6),dp(8))
+        }
+        label(26f, "Ego")
+        label(14f, "Choose your focus guardian").setTextColor(Color.parseColor("#CBC6E9"))
+        val scene = EgoScene(ctx, activity.applicationInfo.loadIcon(activity.packageManager),
+            chosen, prefs.getBoolean("egoMotion", true))
+        column.addView(scene, -1, dp(215))
+        val move = label(17f, "")
+        val replay = button("Replay attack").apply {
+            background = null
+            setOnClickListener { scene.play() }
+        }
+        column.addView(replay)
+        val options = mutableMapOf<Ego, Button>()
+        val save = button("Save")
+        val motion = Switch(ctx).apply {
+            text = "Animate on block"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            isChecked = scene.motion
+            setPadding(dp(6), dp(14), dp(6), dp(14))
+        }
+        fun update() {
+            move.text = chosen.move + "   ·   " + chosen.callout.lowercase()
+            move.setTextColor(Color.parseColor(chosen.accent))
+            replay.visibility = if (motion.isChecked && scene.canAnimate()) View.VISIBLE else View.GONE
+            save.background = pill(chosen.accent)
+            save.setTextColor(Color.parseColor("#191638"))
+            for ((ego, view) in options) {
+                view.isSelected = ego == chosen
+                view.text = if (view.isSelected) "✓ " + ego.title else ego.title
+                view.background = pill(if (view.isSelected) ego.accent else "#302951")
+                view.setTextColor(if (view.isSelected) Color.parseColor("#191638") else Color.WHITE)
+            }
+            scene.ego = chosen
+            scene.motion = motion.isChecked
+            scene.play()
+        }
+        fun row() = LinearLayout(ctx).also { column.addView(it, -1, -2) }
+        fun cell() = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4),dp(4),dp(4),dp(4)) }
+        for (pair in Ego.values().toList().chunked(2)) {
+            val line = row()
+            for (ego in pair) {
+                val item = button(ego.title)
+                options[ego] = item
+                item.setOnClickListener { chosen = ego; update() }
+                line.addView(item, cell())
+            }
+        }
+        column.addView(motion, -1, -2)
+        motion.setOnCheckedChangeListener { _, _ -> update() }
+        val controls = row()
+        controls.addView(button("Cancel").apply { setOnClickListener { dialog.dismiss() } }, cell())
+        controls.addView(save, cell())
+        save.setOnClickListener {
+            prefs.edit().putString("ego", chosen.name).putBoolean("egoMotion", motion.isChecked).apply()
+            dialog.dismiss()
+        }
+        dialog.setContentView(ScrollView(ctx).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.parseColor("#191638"))
+            addView(column)
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                setOnApplyWindowInsetsListener { _, insets ->
+                    val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                    insets
+                }
+            }
+        })
+        update()
+        dialog.show()
+    }
+}

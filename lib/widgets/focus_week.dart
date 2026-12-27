@@ -19,28 +19,44 @@ class _FocusWeekState extends State<FocusWeek> {
     final now = DateTime.now();
     final day = widget.day;
     final history = widget.schedule.history;
-    final stats = history.on(day);
+    final stats = widget.schedule.progressOn(day);
     final duration = Duration(milliseconds: stats.focused);
     final time = duration.inHours > 0
         ? '${duration.inHours}h ${duration.inMinutes % 60}m'
         : duration.inMinutes > 0
             ? '${duration.inMinutes}m'
             : '${duration.inSeconds}s';
-    final planned = widget.schedule.blocks
-        .where((b) => !b.isCompleted && !b.isBreak)
-        .map((b) => DateUtils.dateOnly(b.start))
-        .toSet();
+    final pendingToday = widget.schedule.progressOn(now).sessions > history.on(now).sessions;
+    Widget mark(DayGrade grade, bool selected) {
+      final faded = selected ? Colors.white38 : const Color(0xffc9c6d8);
+      return switch (grade) {
+        DayGrade.fire => const Icon(Icons.local_fire_department_rounded, size: 19, color: Color(0xffff7029)),
+        DayGrade.green =>
+          Icon(Icons.circle, size: 10, color: selected ? const Color(0xff79efcd) : SDESColors.emerald),
+        DayGrade.yellow => const Icon(Icons.circle, size: 10, color: Color(0xffeab308)),
+        DayGrade.empty => Icon(Icons.circle_outlined, size: 10, color: faded),
+        DayGrade.rest => Icon(Icons.remove, size: 13, color: faded),
+      };
+    }
 
     Widget cell(int i) {
       final d = DateUtils.addDaysToDate(day, i + 1 - day.weekday);
       final selected = d == day;
       final today = DateUtils.isSameDay(d, now);
-      final done = history.on(d).completed > 0;
+      final progress = widget.schedule.progressOn(d);
+      final grade = progress.grade;
+      final status = switch (grade) {
+        DayGrade.fire => 'Perfect day',
+        DayGrade.green => 'At least half done',
+        DayGrade.yellow => 'Under half done',
+        DayGrade.empty => 'No focus time yet',
+        DayGrade.rest => 'Rest day',
+      };
       return Expanded(
           child: Semantics(
               selected: selected,
               button: true,
-              label: DateFormat.yMMMMEEEEd().format(d),
+              label: DateFormat.yMMMMEEEEd().format(d) + ", " + status,
               child: GestureDetector(
                   onTap: () => widget.onDay(d),
                   behavior: HitTestBehavior.opaque,
@@ -70,17 +86,8 @@ class _FocusWeekState extends State<FocusWeek> {
                                     : today
                                         ? SDESColors.violet
                                         : SDESColors.ink)),
-                        const SizedBox(height: 5),
-                        Container(
-                            width: 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: done
-                                    ? (selected ? const Color(0xff79efcd) : SDESColors.emerald)
-                                    : planned.contains(d)
-                                        ? (selected ? const Color(0xffc6b5ff) : SDESColors.violetLight)
-                                        : Colors.transparent))
+                        const SizedBox(height: 2),
+                        SizedBox(height: 20, child: Center(child: mark(grade, selected))),
                       ])))));
     }
 
@@ -117,8 +124,8 @@ class _FocusWeekState extends State<FocusWeek> {
               child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
                   child: Row(children: [
-                    metric(Icons.local_fire_department_rounded, SDESColors.amber, '${history.streak(now)}',
-                        'Day streak'),
+                    metric(Icons.local_fire_department_rounded, SDESColors.amber,
+                        '${history.streak(now, pendingToday: pendingToday)}', 'Day streak'),
                     metric(Icons.timelapse_rounded, SDESColors.cyanLight, time, 'Focused'),
                     metric(Icons.track_changes_rounded, SDESColors.violetLight,
                         stats.score == null ? '—' : '${stats.score}%', 'Day score'),
@@ -144,7 +151,7 @@ class _FocusWeekState extends State<FocusWeek> {
                             color: SDESColors.cyan),
                         const SizedBox(height: 10),
                         Text(
-                            'Day score compares focused time with planned time for sessions that ended on this date. Finish a focus session each day to keep your streak.',
+                            'Day score compares logged focus time with the full plan. Finish every minute for fire. Green means at least half, yellow means less. Rest days keep your streak.',
                             style: SDESFonts.body(size: 13, color: SDESColors.textSecondary))
                       ])))
         ]));

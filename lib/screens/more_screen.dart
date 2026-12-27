@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
@@ -71,6 +73,57 @@ class MoreScreen extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 2, 20, 120),
                     children: [
+                      if (defaultTargetPlatform == TargetPlatform.android)
+                        _MenuTile(
+                          icon: Icons.bolt_rounded,
+                          label: 'Ego',
+                          subtitle: 'Choose your guardian and preview its attack',
+                          color: SDESColors.violet,
+                          onTap: () async {
+                            try {
+                              await const MethodChannel('com.sdes.focus/blocker').invokeMethod<void>('openEgo');
+                            } on PlatformException {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Could not open Ego. Try again.')),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      _MenuTile(
+                        icon: Icons.palette_outlined,
+                        label: 'Status bar color',
+                        subtitle: settings.barName,
+                        color: SDESColors.violet,
+                        onTap: () => showModalBottomSheet<void>(
+                          context: context, showDragHandle:true, useSafeArea:true,
+                          builder: (ctx) => SafeArea(child:SingleChildScrollView(
+                            padding:const EdgeInsets.fromLTRB(22,0,22,24),
+                            child:Consumer<SettingsProvider>(builder: (_,prefs,__) =>
+                              Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                                Text('Status bar color',style:SDESFonts.display()),
+                                const SizedBox(height:16),
+                                Wrap(spacing:10,runSpacing:8,children:[
+                                  for(final color in SettingsProvider.statusBarColors.entries)
+                                    ChoiceChip(
+                                      label:Text(color.key),
+                                      backgroundColor: Color(color.value),
+                                      selectedColor:Color(color.value),
+                                      labelStyle:SDESFonts.body(size:14,weight:FontWeight.w700,
+                                        color:ThemeData.estimateBrightnessForColor(Color(color.value))==Brightness.dark?Colors.white:SDESColors.ink),
+                                      showCheckmark:false,
+                                      side:BorderSide(width:2,color:prefs.barName==color.key?SDESColors.violetLight:Colors.transparent),
+                                      selected:prefs.barName==color.key,
+                                      onSelected:(_)=>prefs.setStatusBar(color.key),
+                                    ),
+                                ]),
+                                const SizedBox(height:18),
+                                FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Done')),
+                              ])),
+                          )),
+                        ),
+                      ),
                       // ── Device Ecosystem Card (Upgrade to Desktop or Manage Sync) ──
                       if (isMobileOnly) ...[
                         GlassCard(

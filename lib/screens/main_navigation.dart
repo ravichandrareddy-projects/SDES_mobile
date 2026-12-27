@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/sdes_theme.dart';
@@ -93,6 +94,8 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
+    final tint = Color(context.select<SettingsProvider, int>((s) => s.barColor));
+    final dark = ThemeData.estimateBrightnessForColor(tint) == Brightness.dark;
     return Stack(
       children: [
         Scaffold(
@@ -109,6 +112,20 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
             },
           ),
         ),
+        Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: MediaQuery.viewPaddingOf(context).top,
+            child: IgnorePointer(
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+                statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+              ),
+              child: ColoredBox(color: tint),
+            ))),
         const SpotlightTutorialOverlay(),
       ],
     );

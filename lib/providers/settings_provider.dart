@@ -49,6 +49,21 @@ class SettingsProvider extends ChangeNotifier {
   bool _lockscreenCountdown = true;
   bool _maskSensitive = false;
 
+  static const statusBarColors = {
+    'Lavender':0xffd6cff9, 'Sky':0xffc7e4ff, 'Mint':0xffbdebdc,
+    'Peach':0xffffd7c6, 'Plum':0xff563680, 'Midnight':0xff191638,
+  };
+  String _barName = 'Lavender';
+  String get barName => _barName;
+  int get barColor => statusBarColors[_barName]!;
+  Future<void> setStatusBar(String name) async {
+    if (!statusBarColors.containsKey(name)) return;
+    _barName=name;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('status_bar_color',name);
+  }
+
   int _focusDurationMinutes = 50;
   int _breakDurationMinutes = 10;
   int _longBreakMinutes = 30;
@@ -161,6 +176,8 @@ class SettingsProvider extends ChangeNotifier {
             rawApps.map((s) => BlockedApp.fromJson(jsonDecode(s) as Map<String, dynamic>)).toList();
       } catch (_) {}
     }
+    final bar = prefs.getString('status_bar_color');
+    if (bar != null && statusBarColors.containsKey(bar)) _barName=bar;
     _focusDurationMinutes = prefs.getInt('sdes_focus_mins') ?? _focusDurationMinutes;
     _breakDurationMinutes = prefs.getInt('sdes_break_mins') ?? _breakDurationMinutes;
     _speakResults = prefs.getBool('sdes_speak_results') ?? _speakResults;

@@ -37,7 +37,19 @@ class SessionReport {
       json['end'], json['planned'], json['focused'], json['stopped'], json['attempts']);
 }
 
+enum DayGrade { rest, empty, yellow, green, fire }
+
 class FocusDay {
+  DayGrade get grade {
+    if (planned == 0) return DayGrade.rest;
+    if (focused == 0) return DayGrade.empty;
+    if (focused == planned && sessions == completed) return DayGrade.fire;
+    return focused * 2 >= planned ? DayGrade.green : DayGrade.yellow;
+  }
+
+  FocusDay withPending(int ms) =>
+      FocusDay(planned: planned + ms, focused: focused, completed: completed, sessions: sessions + 1);
+
   const FocusDay({this.planned = 0, this.focused = 0, this.completed = 0, this.sessions = 0});
   final int planned;
   final int focused;
@@ -71,13 +83,17 @@ class FocusHistory {
     _days[_key(date)] = on(date).add(report);
   }
 
-  int streak(DateTime now) {
-    var day = DateUtils.dateOnly(now);
-    if (on(day).completed == 0) day = DateUtils.addDaysToDate(day, -1);
+  // Only scheduled days participate. Today can still be in progress.
+  int streak(DateTime now, {bool pendingToday = false}) {
+    final today = _key(now);
+    final dates = _days.keys.where((d) => d.compareTo(today) <= 0).toList()..sort();
     var count = 0;
-    while (on(day).completed > 0) {
+    for (final date in dates.reversed) {
+      final grade = _days[date]!.grade;
+      if (grade == DayGrade.rest) continue;
+      if (date == today && (pendingToday || grade != DayGrade.fire)) continue;
+      if (grade != DayGrade.fire) break;
       count++;
-      day = DateUtils.addDaysToDate(day, -1);
     }
     return count;
   }
@@ -283,6 +299,16 @@ class ScheduleProvider extends ChangeNotifier {
   List<SessionReport> get reports => List.unmodifiable(_reports);
 
   final history = FocusHistory();
+  // Reports are credited on the end date, including overnight sessions.
+  FocusDay progressOn(DateTime date) {
+    var day = history.on(date);
+    for (final block in _blocks) {
+      if (block.isBreak || block.isCompleted || !DateUtils.isSameDay(block.end, date)) continue;
+      day = day.withPending(block.result().planned);
+    }
+    return day;
+  }
+
   void _record(SessionReport report, {bool restoring = false}) {
     if (_reports.any((r) => r.key == report.key)) return;
     _reports.add(report);
