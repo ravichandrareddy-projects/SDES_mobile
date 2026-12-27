@@ -1,4 +1,4 @@
-// Astra's rig, a split target and a small orbital stage. One unit is roughly a metre.
+// Shared guardian stage. Only the selected rig is built. One unit is roughly a metre.
 (() => {
   'use strict';
   const send = value => window.Stage?.postMessage(value);
@@ -85,85 +85,132 @@
     mesh(tick,unitBlock,i%6===0?cyan:armor,0,.012,1.57,.013,.006,i%6===0?.17:.075);
   }
   const shadow=ball(pad,lit(0x0d0c24),-.72,.006,0,.66,.008,.29);
-  const rig=node(stage);
-  const body=node(rig);
-  const head=node(body,0,.82,0);
-  const crest=node(head);
-  const mantle=[];
-  // A segmented cape follows the hips, with extra phase lag at its trailing edge.
-  for(let i=0;i<5;i++) {
-    const strip=node(body,(i-2)*.092,.55,-.13);
-    strip.rotation.z=(i-2)*.135;
-    shape(strip,i%2?cloth:armor,[[-.056,0],[.056,0],[.115,-.87],[0,-1.06],[-.115,-.91]],.024);
-    mantle.push(strip);
-  }
-  ball(body,navy,0,.23,0,.26,.37,.18);
-  mesh(body,new T.CylinderGeometry(.28,.18,.34,8),pearl,0,.4,0,1,1,.76);
-  mesh(body,new T.CylinderGeometry(.23,.24,.088,12),gold,0,.16,0,1,1,.86);
-  gem(body,armor,0,.41,.188,.195,.229,.057);
-  gem(body,gold,0,.42,.23,.11,.136,.04);
-  gem(body,cyan,0,.42,.265,.069,.09,.024);
-  ball(body,cloth,0,.588,0,.302,.107,.249);
+  function buildAstra(){
+    const rig=node(stage);
+    const body=node(rig);
+    const head=node(body,0,.82,0);
+    const crest=node(head);
+    const mantle=[];
+    // A segmented cape follows the hips, with extra phase lag at its trailing edge.
+    for(let i=0;i<5;i++) {
+      const strip=node(body,(i-2)*.092,.55,-.13);
+      strip.rotation.z=(i-2)*.135;
+      shape(strip,i%2?cloth:armor,[[-.056,0],[.056,0],[.115,-.87],[0,-1.06],[-.115,-.91]],.024);
+      mantle.push(strip);
+    }
+    ball(body,navy,0,.23,0,.26,.37,.18);
+    mesh(body,new T.CylinderGeometry(.28,.18,.34,8),pearl,0,.4,0,1,1,.76);
+    mesh(body,new T.CylinderGeometry(.23,.24,.088,12),gold,0,.16,0,1,1,.86);
+    gem(body,armor,0,.41,.188,.195,.229,.057);
+    gem(body,gold,0,.42,.23,.11,.136,.04);
+    gem(body,cyan,0,.42,.265,.069,.09,.024);
+    ball(body,cloth,0,.588,0,.302,.107,.249);
 
-  // Ceramic helmet, recessed visor, gold brow and winged ear guards.
-  ball(head,pearl,0,.125,0,.451,.431,.39);
-  ball(head,midnight,0,.07,.153,.428,.355,.315);
-  ball(head,navy,0,-.178,.256,.295,.13,.175);
-  gem(head,gold,0,.438,.268,.093,.15,.059);
-  gem(head,cyan,0,.433,.315,.042,.074,.024);
-  for (const s of [-1,1]) {
-    const side=node(head);
-    side.scale.x=s;
-    const eye=ball(side,cyan,.176,.079,.438,.099,.03,.024);
-    eye.rotation.z=.26;eye.rotation.y=.44;
-    const ridge=gem(side,pearl,.308,.315,.249,.18,.064,.095);
-    ridge.rotation.z=-.56;
-    const ear=node(side,.405,.091,-.015);
-    ball(ear,gold,0,0,0,.106,.152,.153);
-    ball(ear,teal,.048,0,.05,.083,.093,.096);
-    const wing=shape(ear,pearl,[[-.049,.06],[.02,.25],[.23,.485],[.151,.09],[.013,-.036]],.073);
-    wing.rotation.y=.26;
-    const small=shape(ear,gold,[[.015,.0],[.24,.21],[.145,-.05],[.042,-.113]],.03);
-    small.position.z=-.056;
-    const cheek=gem(side,pearl,.333,-.116,.244,.081,.165,.116);
-    cheek.rotation.z=-.42;
-  }
-  const halo=hoop(crest,amber,.351,.012,0,.661,-.053);
-  halo.rotation.x=1.4;
-  gem(crest,cyan,0,.657,.29,.044,.078,.044);
-  const limbs=[];
-  for(const side of [-1,1]){
-    const limb={side};
-    for(const name of ['thigh','shin','arm','sleeve'])limb[name]=mesh(rig,unitRod,name==='shin'||name==='sleeve'?armor:navy);
-    limb.knee=ball(rig,pearl,0,0,0,.118,.123,.127);
-    limb.foot=ball(rig,midnight,0,0,0,.145,.127,.225);
-    limb.trim=ball(rig,gold,0,0,0,.127,.05,.118);
-    limb.shoulder=ball(rig,pearl,0,0,0,.162,.156,.18);
-    limb.elbow=ball(rig,gold,0,0,0,.094,.096,.091);
-    limb.hand=ball(rig,midnight,0,0,0,.122,.134,.123);
-    limbs.push(limb);
-  }
+    // Ceramic helmet, recessed visor, gold brow and winged ear guards.
+    ball(head,pearl,0,.125,0,.451,.431,.39);
+    ball(head,midnight,0,.07,.153,.428,.355,.315);
+    ball(head,navy,0,-.178,.256,.295,.13,.175);
+    gem(head,gold,0,.438,.268,.093,.15,.059);
+    gem(head,cyan,0,.433,.315,.042,.074,.024);
+    for (const s of [-1,1]) {
+      const side=node(head);
+      side.scale.x=s;
+      const eye=ball(side,cyan,.176,.079,.438,.099,.03,.024);
+      eye.rotation.z=.26;eye.rotation.y=.44;
+      const ridge=gem(side,pearl,.308,.315,.249,.18,.064,.095);
+      ridge.rotation.z=-.56;
+      const ear=node(side,.405,.091,-.015);
+      ball(ear,gold,0,0,0,.106,.152,.153);
+      ball(ear,teal,.048,0,.05,.083,.093,.096);
+      const wing=shape(ear,pearl,[[-.049,.06],[.02,.25],[.23,.485],[.151,.09],[.013,-.036]],.073);
+      wing.rotation.y=.26;
+      const small=shape(ear,gold,[[.015,.0],[.24,.21],[.145,-.05],[.042,-.113]],.03);
+      small.position.z=-.056;
+      const cheek=gem(side,pearl,.333,-.116,.244,.081,.165,.116);
+      cheek.rotation.z=-.42;
+    }
+    const halo=hoop(crest,amber,.351,.012,0,.661,-.053);
+    halo.rotation.x=1.4;
+    gem(crest,cyan,0,.657,.29,.044,.078,.044);
+    const limbs=[];
+    for(const side of [-1,1]){
+      const limb={side};
+      for(const name of ['thigh','shin','arm','sleeve'])limb[name]=mesh(rig,unitRod,name==='shin'||name==='sleeve'?armor:navy);
+      limb.knee=ball(rig,pearl,0,0,0,.118,.123,.127);
+      limb.foot=ball(rig,midnight,0,0,0,.145,.127,.225);
+      limb.trim=ball(rig,gold,0,0,0,.127,.05,.118);
+      limb.shoulder=ball(rig,pearl,0,0,0,.162,.156,.18);
+      limb.elbow=ball(rig,gold,0,0,0,.094,.096,.091);
+      limb.hand=ball(rig,midnight,0,0,0,.122,.134,.123);
+      limbs.push(limb);
+    }
 
-  // Crescent polearm. Local +X runs from the wrist to the blade.
-  const weapon=node(rig);
-  mesh(weapon,unitRod,gold,.156,0,0,.031,1.28,.031).rotation.z=PI/2;
-  mesh(weapon,unitRod,midnight,-.038,0,0,.044,.405,.044).rotation.z=PI/2;
-  gem(weapon,cyan,-.49,0,0,.099,.055,.055);
-  for(const x of [.19,.48,.65])mesh(weapon,unitRod,armor,x,0,0,.054,.042,.054).rotation.z=PI/2;
-  const edge=[];
-  for(let i=0;i<=24;i++){
-    const a=1.95-3.9*i/24;
-    edge.push([.59+.495*cos(a),.675*sin(a)]);
+    // Crescent polearm. Local +X runs from the wrist to the blade.
+    const weapon=node(rig);
+    mesh(weapon,unitRod,gold,.156,0,0,.031,1.28,.031).rotation.z=PI/2;
+    mesh(weapon,unitRod,midnight,-.038,0,0,.044,.405,.044).rotation.z=PI/2;
+    gem(weapon,cyan,-.49,0,0,.099,.055,.055);
+    for(const x of [.19,.48,.65])mesh(weapon,unitRod,armor,x,0,0,.054,.042,.054).rotation.z=PI/2;
+    const edge=[];
+    for(let i=0;i<=24;i++){
+      const a=1.95-3.9*i/24;
+      edge.push([.59+.495*cos(a),.675*sin(a)]);
+    }
+    for(let i=24;i>=0;i--){
+      const a=1.95-3.9*i/24;
+      edge.push([.59+.495*cos(a)-.238*sin(PI*i/24),.675*sin(a)]);
+    }
+    shape(weapon,teal,edge,.065);
+    const line=edge.slice(0,25).map(([x,y])=>V(x,y,.039));
+    mesh(weapon,new T.TubeGeometry(new T.CatmullRomCurve3(line),30,.018,6,false),cyan);
+    hoop(weapon,gold,.141,.029,.787,0,0);
+    gem(weapon,cyan,.787,0,.044,.1,.134,.044);
+    function animate({t,sweep,coil,lean,lunge,wind,a,b,c,settle}){
+      body.position.set(lunge,-.31-.083*coil-.038*sin(sweep*PI),.03*lean);
+      body.rotation.set(.046+.12*coil,.32-.44*coil+.24*sweep,-.115*lean);
+      head.rotation.set(.02+.09*coil,-.09+.26*coil-.29*settle,.058*lean);
+      crest.position.y=.023*sin(5*t);
+      mantle.forEach((strip,i)=>{
+        strip.rotation.x=.26+.36*sweep+.11*sin(5*t+.46*i);
+        strip.rotation.z=(i-2)*.135-.18*lean+.075*sin(6*t+i);
+      });
+      body.updateMatrix();
+      const local=(x,y,z)=>V(x,y,z).applyMatrix4(body.matrix);
+      for(const part of limbs){
+        const s=part.side;
+        const hip=local(s*.135,.055,0);
+        const ankle=V(s*.315,-1.03,s*.125);
+        const knee=hip.clone().lerp(ankle,.51);
+        knee.z+=.13+.13*coil;
+        knee.x+=.074*s+.05*lean;
+        align(part.thigh,hip,knee,.103);
+        align(part.shin,knee,ankle,.11);
+        part.knee.position.copy(knee);
+        part.foot.position.copy(ankle);part.foot.position.z+=.055;
+        part.foot.rotation.y=s*.26+.18;
+        part.trim.position.lerpVectors(knee,ankle,.76);
+        const shoulder=local(s*.298,.46,0);
+        const wrist=s===1 ? V(.50+.15*lean, .04+.24*coil-.155*sweep+.09*settle,.415-.10*coil)
+          : local(-.50-.18*lean,.152+.137*coil,.17-.22*lean);
+        const elbow=shoulder.clone().lerp(wrist,.48);
+        const bend=Math.sqrt(Math.max(.005,.31*.31-shoulder.distanceToSquared(wrist)*.25));
+        elbow.add(V(s*.50,-.85,-.16).normalize().multiplyScalar(bend));
+        part.shoulder.position.copy(shoulder);
+        part.elbow.position.copy(elbow);
+        part.hand.position.copy(wrist);
+        align(part.arm,shoulder,elbow,.082);
+        align(part.sleeve,elbow,wrist,.101);
+        if(s===1)weapon.position.copy(wrist);
+      }
+      weapon.rotation.order='ZXY';
+      weapon.rotation.set(.35-.55*sweep,-.20+.4*coil,.52+.64*wind-2.04*a+2.05*b-2.08*c+.39*settle);
+    }
+    return {rig,crest,animate};
   }
-  for(let i=24;i>=0;i--){
-    const a=1.95-3.9*i/24;
-    edge.push([.59+.495*cos(a)-.238*sin(PI*i/24),.675*sin(a)]);
-  }
-  shape(weapon,teal,edge,.065);
-  const line=edge.slice(0,25).map(([x,y])=>V(x,y,.039));
-  mesh(weapon,new T.TubeGeometry(new T.CatmullRomCurve3(line),30,.018,6,false),cyan);
-  hoop(weapon,gold,.141,.029,.787,0,0);
-  gem(weapon,cyan,.787,0,.044,.1,.134,.044);
+  const reaper=location.hash==='#reaper';
+  const {rig,crest,animate}=reaper ? window.buildReaper({
+    T,stage,node,mesh,ball,gem,hoop,shape,align,V,mat,lit,unitRod,unitBlock
+  }) : buildAstra();
 
   // Each plate shares the original tile's UVs. The two cuts light up in the
   // same order as the blade sweeps before the third strike releases the pieces.
@@ -257,44 +304,7 @@
       material.opacity=rise;
     }
     shadow.scale.x=.66*scale;
-    body.position.set(lunge,-.31-.083*coil-.038*sin(sweep*PI),.03*lean);
-    body.rotation.set(.046+.12*coil,.32-.44*coil+.24*sweep,-.115*lean);
-    head.rotation.set(.02+.09*coil,-.09+.26*coil-.29*settle,.058*lean);
-    crest.position.y=.023*sin(5*t);
-    mantle.forEach((strip,i)=>{
-      strip.rotation.x=.26+.36*sweep+.11*sin(5*t+.46*i);
-      strip.rotation.z=(i-2)*.135-.18*lean+.075*sin(6*t+i);
-    });
-    body.updateMatrix();
-    const local=(x,y,z)=>V(x,y,z).applyMatrix4(body.matrix);
-    for(const part of limbs){
-      const s=part.side;
-      const hip=local(s*.135,.055,0);
-      const ankle=V(s*.315,-1.03,s*.125);
-      const knee=hip.clone().lerp(ankle,.51);
-      knee.z+=.13+.13*coil;
-      knee.x+=.074*s+.05*lean;
-      align(part.thigh,hip,knee,.103);
-      align(part.shin,knee,ankle,.11);
-      part.knee.position.copy(knee);
-      part.foot.position.copy(ankle);part.foot.position.z+=.055;
-      part.foot.rotation.y=s*.26+.18;
-      part.trim.position.lerpVectors(knee,ankle,.76);
-      const shoulder=local(s*.298,.46,0);
-      const wrist=s===1 ? V(.50+.15*lean, .04+.24*coil-.155*sweep+.09*settle,.415-.10*coil)
-        : local(-.50-.18*lean,.152+.137*coil,.17-.22*lean);
-      const elbow=shoulder.clone().lerp(wrist,.48);
-      const bend=Math.sqrt(Math.max(.005,.31*.31-shoulder.distanceToSquared(wrist)*.25));
-      elbow.add(V(s*.50,-.85,-.16).normalize().multiplyScalar(bend));
-      part.shoulder.position.copy(shoulder);
-      part.elbow.position.copy(elbow);
-      part.hand.position.copy(wrist);
-      align(part.arm,shoulder,elbow,.082);
-      align(part.sleeve,elbow,wrist,.101);
-      if(s===1)weapon.position.copy(wrist);
-    }
-    weapon.rotation.order='ZXY';
-    weapon.rotation.set(.35-.55*sweep,-.20+.4*coil,.52+.64*wind-2.04*a+2.05*b-2.08*c+.39*settle);
+    animate({t,sweep,coil,lean,lunge,wind,a,b,c,settle,ease});
     const impactTimes=[1.124,1.642,2.238];
     const index=t>=impactTimes[2]?2:t>=impactTimes[1]?1:0;
     const elapsed=t-impactTimes[index];

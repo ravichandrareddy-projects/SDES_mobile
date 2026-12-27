@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShieldMessageTest {
+    @Test fun reaperSelectionsHaveSeparateRenderersAndSavedNames() {
+        assertNull(Ego.valueOf("REAPER").sceneId)
+        assertEquals("reaper", Ego.valueOf("REAPER_3D").sceneId)
+        assertEquals("astra", Ego.valueOf("ASTRA").sceneId)
+        assertEquals(2, Ego.values().count { it.sceneId != null })
+    }
+
     @Test fun promotesTheCurrentGoalWhenTheAttackFinishes() {
         val before = ShieldMessage.forAttack("Videos", "Python", false, false)
         assertEquals("Python", before.detail)

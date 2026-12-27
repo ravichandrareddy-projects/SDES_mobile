@@ -18,10 +18,19 @@ import java.io.ByteArrayOutputStream
 
 /** The Android shield owns every control and all schedule text. Only artwork lives here. */
 internal class EgoStage(
-    ctx: Context, private val icon: Drawable, var ego: Ego, var motion: Boolean,
+    ctx: Context, private val icon: Drawable, initialEgo: Ego, var motion: Boolean,
     private val onFinish: (Boolean) -> Unit = {}
 ) : FrameLayout(ctx) {
     var effects = FocusScheduler.prefs(ctx).getStringSet("egoEffects", null)?.toSet() ?: emptySet()
+    // Switching between two 3D choices must also discard the previous rig.
+    var ego: Ego = initialEgo
+        set(value) {
+            if (field == value) return
+            releaseWeb()
+            failed = false
+            field = value
+        }
+
     private var web: WebView? = null
     private var ready = false
     private var failed = false
@@ -29,8 +38,8 @@ internal class EgoStage(
     private var finished = false
     private val timeout = Runnable { fallback() }
     private val load = Runnable {
-        if (isAttachedToWindow && ego == Ego.ASTRA && !failed && web == null) {
-            try { loadAstra() } catch (_: Exception) { fallback() }
+        if (isAttachedToWindow && ego.sceneId != null && !failed && web == null) {
+            try { loadScene() } catch (_: Exception) { fallback() }
         }
     }
 
@@ -64,11 +73,11 @@ internal class EgoStage(
         isClickable = animateAttack
         contentDescription = ego.title + if (isClickable) ". Tap to replay " + ego.move else ""
         if (isClickable) onFinish(false) else finish()
-        if (ego != Ego.ASTRA || failed) {
+        if (ego.sceneId == null || failed) {
             releaseWeb()
             showDrawing()
         } else if (ready) {
-            startAstra()
+            startScene()
         } else if (web == null) {
             removeCallbacks(load)
             drawing = null
@@ -82,7 +91,7 @@ internal class EgoStage(
     }
 
     private fun showDrawing() {
-        val selected = if (ego == Ego.ASTRA) Ego.REAPER else ego
+        val selected = if (ego.sceneId != null) Ego.REAPER else ego
         val view = drawing?.takeIf { it.ego == selected } ?: run {
             removeAllViews()
             EgoScene(context, icon, selected, animateAttack, ::finish).also {
@@ -96,7 +105,7 @@ internal class EgoStage(
     }
 
     private fun fallback() {
-        if (!isAttachedToWindow || ego != Ego.ASTRA || failed) return
+        if (!isAttachedToWindow || ego.sceneId == null || failed) return
         failed = true
         releaseWeb()
         showDrawing()
@@ -143,7 +152,7 @@ internal class EgoStage(
                         removeCallbacks(timeout)
                         source.alpha = 1f
                         if (childCount > 1) removeViewAt(1)
-                        startAstra()
+                        startScene()
                     }
                     "finished" -> finish()
                     "failed" -> fallback()
@@ -152,15 +161,16 @@ internal class EgoStage(
         }
     }
 
-    private fun startAstra() {
+    private fun startScene() {
         removeCallbacks(timeout)
         if (animateAttack) postDelayed(timeout, 6500)
         web?.evaluateJavascript(if (animateAttack) "window.astra.play(true)" else "window.astra.seek(3)", null)
     }
 
-    // All three resources are bundled in the APK. The only bridge accepts four rendering events.
+    // All scene resources are bundled in the APK. The only bridge accepts four rendering events.
     @SuppressLint("SetJavaScriptEnabled")
-    private fun loadAstra() {
+    private fun loadScene() {
+        val id = ego.sceneId ?: return
         if (!isHardwareAccelerated) return fallback()
         val view = WebView(context)
         web = view
@@ -186,7 +196,7 @@ internal class EgoStage(
         view.alpha = 0f
         addView(view, 0, LayoutParams(-1, -1))
         postDelayed(timeout, 4800)
-        view.loadUrl("file:///android_asset/flutter_assets/assets/astra/index.html")
+        view.loadUrl("file:///android_asset/flutter_assets/assets/astra/index.html#$id")
     }
 
     override fun onInterceptTouchEvent(event: android.view.MotionEvent) = true

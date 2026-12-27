@@ -93,7 +93,7 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, val ego: Ego, 
             Ego.KITSUNE -> stars(c)
             Ego.VOLT -> lightning(c)
             Ego.NOVA -> orbit(c)
-            Ego.ASTRA -> Unit
+            Ego.ASTRA, Ego.REAPER_3D -> Unit
         }
         c.restore()
         if ("sparks" in effects && enter > 0f) {

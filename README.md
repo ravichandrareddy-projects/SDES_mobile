@@ -28,7 +28,7 @@ Open **More → Settings & Profile → Testing**. Press Play for a three-hit cre
 
 ## Android
 
-Open **More → Ego**, choose **Astra 3D**, Reaper, Kitsune, Volt or Nova, then tap **Save**. Turn on **Animate on block** for the attack. The live shield uses the blocked app’s icon. When the pieces separate, the active schedule name becomes the headline. Turn motion off for a still image and immediate schedule title. Tap the artwork to replay. Astra uses a local WebGL scene and falls back to Reaper if 3D is unavailable.
+Open **More → Ego**, choose **Reaper 3D**, **Astra 3D**, Reaper 2D, Kitsune, Volt or Nova, then tap **Save**. Turn on **Animate on block** for the attack. The live shield uses the blocked app’s icon. When the pieces separate, the active schedule name becomes the headline. Turn motion off for a still image and immediate schedule title. Tap the artwork to replay. Reaper 3D uses a two-handed scythe. Astra 3D uses a crescent polearm. Both run locally with WebGL and fall back to Reaper 2D when 3D is unavailable. Saving a new guardian is optional. Existing selections survive the update.
 
 On the shield, **Go to Home** and Android Back return to the phone launcher. In SDES, Back unwinds open pages and previously visited tabs until Home, where it leaves the app. Tapping Home directly clears tab history. Leaving the app keeps the timer running.
 

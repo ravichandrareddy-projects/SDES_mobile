@@ -11,12 +11,13 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.*
 
-internal enum class Ego(val title: String, val move: String, val callout: String, val accent: String) {
-    REAPER("Reaper", "Triple scythe", "CUT THE NOISE", "#79EFCD"),
+internal enum class Ego(val title: String, val move: String, val callout: String, val accent: String, val sceneId: String? = null) {
+    REAPER("Reaper 2D", "Triple scythe", "CUT THE NOISE", "#79EFCD"),
     KITSUNE("Kitsune", "Star volley", "STAY SHARP", "#FFB77E"),
     VOLT("Volt", "Chain lightning", "POWER THROUGH", "#7CDAFF"),
     NOVA("Nova", "Orbit burst", "KEEP YOUR AIM", "#FF9FCE"),
-    ASTRA("Astra 3D", "Crescent strike", "STAY ON COURSE", "#87F8F1");
+    ASTRA("Astra 3D", "Crescent strike", "STAY ON COURSE", "#87F8F1", "astra"),
+    REAPER_3D("Reaper 3D", "Soul harvest", "CUT THE NOISE", "#84FFD2", "reaper");
 
     companion object {
         fun selected(ctx: Context): Ego {
