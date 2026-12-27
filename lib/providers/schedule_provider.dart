@@ -1,3 +1,4 @@
+import 'ego_inventory.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -43,9 +44,15 @@ class FocusDay {
   DayGrade get grade {
     if (planned == 0) return DayGrade.rest;
     if (focused == 0) return DayGrade.empty;
-    if (focused == planned && sessions == completed) return DayGrade.fire;
+    if (focused * 100 >= planned * 94) return DayGrade.fire;
     return focused * 2 >= planned ? DayGrade.green : DayGrade.yellow;
   }
+
+  int get coins => switch (grade) {
+        DayGrade.fire => 3,
+        DayGrade.green => 2,
+        _ => 0,
+      };
 
   FocusDay withPending(int ms) =>
       FocusDay(planned: planned + ms, focused: focused, completed: completed, sessions: sessions + 1);
@@ -81,6 +88,16 @@ class FocusHistory {
   void record(SessionReport report) {
     final date = DateTime.fromMillisecondsSinceEpoch(report.end);
     _days[_key(date)] = on(date).add(report);
+  }
+
+  // One credit per closed local date. Reopening the app never posts a second
+  // credit. No timer or background task needs to run at midnight.
+  Map<String, int> earnings(DateTime now) {
+    final today = _key(now);
+    return {
+      for (final entry in _days.entries)
+        if (entry.key.compareTo(today) < 0 && entry.value.coins > 0) entry.key: entry.value.coins
+    };
   }
 
   // Only scheduled days participate. Today can still be in progress.
@@ -299,6 +316,15 @@ class ScheduleProvider extends ChangeNotifier {
   List<SessionReport> get reports => List.unmodifiable(_reports);
 
   final history = FocusHistory();
+  final inventory = EgoInventory();
+  int get coins =>
+      history.earnings(DateTime.now()).values.fold<int>(0, (sum, n) => sum + n) - inventory.spent;
+  Future<bool> equip(EgoItem item, bool enable) async {
+    final success = await inventory.change(item, available: coins, enable: enable);
+    if (success && !_disposed) notifyListeners();
+    return success;
+  }
+
   // Reports are credited on the end date, including overnight sessions.
   FocusDay progressOn(DateTime date) {
     var day = history.on(date);
@@ -346,6 +372,7 @@ class ScheduleProvider extends ChangeNotifier {
   Future<void> init({SettingsProvider? settings}) async {
     _settings = settings;
     final prefs = await SharedPreferences.getInstance();
+    await inventory.restore(prefs);
     final savedDays = prefs.getString('focus_days');
     if (savedDays != null) history.restore(savedDays);
     for (final raw in prefs.getStringList('focus_reports') ?? <String>[]) {

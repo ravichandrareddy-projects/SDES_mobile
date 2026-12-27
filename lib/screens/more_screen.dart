@@ -1,3 +1,4 @@
+import 'coin_shop.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -73,6 +74,13 @@ class MoreScreen extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 2, 20, 120),
                     children: [
+                      _MenuTile(
+                        icon: Icons.toll_rounded,
+                        label: 'Ego Coins',
+                        subtitle: 'Daily rewards, balance and shop',
+                        color: SDESColors.amber,
+                        onTap: () => CoinShop.open(context),
+                      ),
                       if (defaultTargetPlatform == TargetPlatform.android)
                         _MenuTile(
                           icon: Icons.bolt_rounded,

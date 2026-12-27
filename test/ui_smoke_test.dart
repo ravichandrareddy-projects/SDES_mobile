@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:sdes_companion/screens/coin_shop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -58,6 +60,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_wrap(const TodayScreen()));
+    await tester.tap(find.byType(CoinButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Ego Coins'), findsOneWidget);
+    expect(find.text('Need 2 more'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Day score'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Day score compares'), findsOneWidget);
@@ -70,8 +78,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('buying a cosmetic requires confirmation and re-equipping stays free', (tester) async {
+    const bridge = MethodChannel('com.sdes.focus/blocker');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final changes = <List<String>>[];
+    messenger.setMockMethodCallHandler(bridge, (call) async {
+      expect(call.method, 'egoEffects');
+      changes.add(List<String>.from(call.arguments));
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(bridge, null));
+    await tester.pumpWidget(_wrap(const CoinShop()));
+    final ctx = tester.element(find.byType(CoinShop));
+    final provider = ctx.read<ScheduleProvider>();
+    final yesterday = DateUtils.addDaysToDate(DateTime.now(), -1);
+    provider.history.record(SessionReport('demo', 'Study', yesterday.millisecondsSinceEpoch, 100, 94, true));
+    await tester.pumpWidget(_wrap(const CoinShop()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unlock').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(provider.coins, 3);
+    await tester.tap(find.text('Unlock').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Unlock')));
+    await tester.pumpAndSettle();
+    expect(provider.coins, 1);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Equip'));
+    await tester.pumpAndSettle();
+    expect(provider.coins, 1);
+    expect(find.text('Equipped'), findsOneWidget);
+    expect(changes, [
+      ['sparks'],
+      <String>[],
+      ['sparks']
+    ]);
+  });
+
   final screens = <String, Widget>{
     'MainNavigation': const MainNavigation(),
+    'CoinShop': const CoinShop(),
     'TodayScreen': const TodayScreen(),
     'ScheduleScreen': const ScheduleScreen(),
     'AppRestrictionsScreen': const AppRestrictionsScreen(),

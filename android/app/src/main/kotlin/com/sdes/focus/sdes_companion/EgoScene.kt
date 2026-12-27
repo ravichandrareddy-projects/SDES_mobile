@@ -16,6 +16,12 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
     private val bone = 0xfffaf6e7.toInt()
     private val colors = Ego.values().map { Color.parseColor(it.accent) }
     private val mint get() = colors[ego.ordinal]
+    var effects: Set<String> = FocusScheduler.prefs(ctx).getStringSet("egoEffects", null) ?: emptySet()
+    private val tiara = Path().apply {
+        moveTo(-22f,-19f); lineTo(-9f,-11f); lineTo(0f,-25f)
+        lineTo(9f,-11f); lineTo(22f,-19f); lineTo(17f,0f)
+        lineTo(-17f,0f); close()
+    }
     private var t = 1f
     private val animation = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 2250
@@ -86,6 +92,15 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
         c.save()
         c.rotate(-7f + swing * 12f, -54f, 66f)
         if (ego == Ego.REAPER) skeleton(c) else guardian(c)
+        if ("crown" in effects) {
+            c.save()
+            c.translate(-59f, if (ego == Ego.NOVA) -73f else -66f)
+            ink.color = 0xffffc14c.toInt()
+            c.drawPath(tiara, ink)
+            ink.color = Color.WHITE
+            c.drawCircle(0f,-10f,3f,ink)
+            c.restore()
+        }
         c.restore()
         when(ego) {
             Ego.REAPER -> scythe(c, swing)
@@ -94,6 +109,36 @@ internal class EgoScene(ctx: Context, private val icon: Drawable, var ego: Ego, 
             Ego.NOVA -> orbit(c)
         }
         c.restore()
+        if ("sparks" in effects && enter > 0f) {
+            c.save()
+            c.translate(-14f, 38f)
+            ink.color = 0xffffcf65.toInt()
+            ink.strokeWidth = 2.5f
+            for (i in 0..6) {
+                c.save()
+                c.rotate(-100f + swing * 67f + i*9f)
+                val r = 85f + (i%3)*9f
+                val arm = (2f + 4f*hit + i*.35f)*enter
+                ink.alpha = ((90 + 24*i)*enter).toInt()
+                c.drawLine(r-arm,0f,r+arm,0f,ink)
+                c.drawLine(r,-arm,r,arm,ink)
+                c.restore()
+            }
+            c.restore()
+        }
+        if ("rift" in effects && split > 0f) {
+            c.save()
+            c.translate(71f, -7f)
+            c.rotate(38f)
+            val length = 63f * ease(.76f,.86f)
+            ink.color = 0xffb690ff.toInt()
+            ink.strokeWidth = 3f + 9f * (1f-split)
+            c.drawLine(-length,0f,length,0f,ink)
+            ink.color = Color.WHITE
+            ink.strokeWidth = 1.5f
+            c.drawLine(-length,0f,length,0f,ink)
+            c.restore()
+        }
         if (hit > 0f) {
             c.save()
             c.translate(71f, -7f)

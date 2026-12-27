@@ -27,7 +27,7 @@ internal enum class Ego(val title: String, val move: String, val callout: String
 
 // The preview uses the same renderer as a block, without activating a focus window.
 internal object EgoPicker {
-    fun show(activity: Activity) {
+    fun show(activity: Activity, preview: Set<String>? = null) {
         val prefs = FocusScheduler.prefs(activity)
         var chosen = Ego.selected(activity)
         val dialog = Dialog(activity, android.R.style.Theme_Material_NoActionBar)
@@ -59,10 +59,11 @@ internal object EgoPicker {
             background = pill("#302951")
             setPadding(dp(6),dp(8),dp(6),dp(8))
         }
-        label(26f, "Ego")
-        label(14f, "Choose your focus guardian").setTextColor(Color.parseColor("#CBC6E9"))
+        label(26f, if (preview == null) "Ego" else "Shop preview")
+        label(14f, if (preview == null) "Choose your focus guardian" else "Try any guardian for free").setTextColor(Color.parseColor("#CBC6E9"))
         val scene = EgoScene(ctx, activity.applicationInfo.loadIcon(activity.packageManager),
             chosen, prefs.getBoolean("egoMotion", true))
+        if (preview != null) scene.effects = preview
         column.addView(scene, -1, dp(215))
         val move = label(17f, "")
         val replay = button("Replay attack").apply {
@@ -71,7 +72,7 @@ internal object EgoPicker {
         }
         column.addView(replay)
         val options = mutableMapOf<Ego, Button>()
-        val save = button("Save")
+        val save = button(if (preview == null) "Save" else "Done")
         val motion = Switch(ctx).apply {
             text = "Animate on block"
             textSize = 16f
@@ -109,10 +110,10 @@ internal object EgoPicker {
         column.addView(motion, -1, -2)
         motion.setOnCheckedChangeListener { _, _ -> update() }
         val controls = row()
-        controls.addView(button("Cancel").apply { setOnClickListener { dialog.dismiss() } }, cell())
+        if (preview == null) controls.addView(button("Cancel").apply { setOnClickListener { dialog.dismiss() } }, cell())
         controls.addView(save, cell())
         save.setOnClickListener {
-            prefs.edit().putString("ego", chosen.name).putBoolean("egoMotion", motion.isChecked).apply()
+            if (preview == null) prefs.edit().putString("ego", chosen.name).putBoolean("egoMotion", motion.isChecked).apply()
             dialog.dismiss()
         }
         dialog.setContentView(ScrollView(ctx).apply {

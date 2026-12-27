@@ -1,3 +1,5 @@
+import 'coin_shop.dart';
+import '../providers/ego_inventory.dart';
 import '../widgets/session_summary.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -82,7 +84,9 @@ class FocusCard extends StatelessWidget {
     void edit([ScheduleBlock? b]) => open(ScheduleDetailScreen(block: b));
     return Container(
       padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(gradient: SDESColors.cosmicGradient, borderRadius: BorderRadius.circular(30)),
+      decoration: BoxDecoration(
+          gradient: schedule.inventory.equipped(EgoItem.aurora) ? auroraGradient : SDESColors.cosmicGradient,
+          borderRadius: BorderRadius.circular(30)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Icon(running ? Icons.timelapse_rounded : Icons.schedule_rounded, size: 18, color: mint),

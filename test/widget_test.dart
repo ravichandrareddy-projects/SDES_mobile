@@ -1,3 +1,4 @@
+import 'package:sdes_companion/providers/ego_inventory.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'egoEffects') return null;
       if (call.method == 'listApps') {
         return [
           for (final name in ['Photos', 'Video', 'Video Editor']) {'name': name, 'package': 'org.$name'},
@@ -71,6 +73,48 @@ void main() {
     expect(restored.streak(today), 35);
     expect(restored.on(today).score, 50);
     expect(restored.on(today).completed, 1);
+  });
+
+  test('daily fire starts at 94 percent and scores below 50 earn nothing', () {
+    for (final entry in {0: 0, 49: 0, 50: 2, 93: 2, 94: 3, 99: 3, 100: 3}.entries) {
+      final day = FocusDay(planned: 100, focused: entry.key);
+      expect(day.coins, entry.value);
+      expect(day.grade == DayGrade.fire, entry.key >= 94);
+    }
+    expect(const FocusDay(planned: 10000, focused: 9399).grade, DayGrade.green);
+    final history = FocusHistory();
+    final date = DateTime(2027, 1, 8);
+    history.record(SessionReport('a', 'Read', date.millisecondsSinceEpoch, 50, 50, false));
+    history.record(SessionReport('b', 'Type', date.millisecondsSinceEpoch, 50, 44, true));
+    expect(history.streak(date), 1);
+    expect(history.earnings(date), isEmpty);
+    expect(history.earnings(DateTime(2027, 1, 9)), {'2027-01-08': 3});
+    expect(history.earnings(DateTime(2027, 1, 10)), {'2027-01-08': 3});
+  });
+
+  test('permanent shop unlocks cannot double spend and survive restart', () async {
+    final yesterday = DateUtils.addDaysToDate(DateTime.now(), -1);
+    final before = DateUtils.addDaysToDate(yesterday, -1);
+    schedule.history.record(SessionReport('a', 'Read', yesterday.millisecondsSinceEpoch, 100, 94, true));
+    schedule.history.record(SessionReport('b', 'Write', before.millisecondsSinceEpoch, 100, 75, false));
+    await schedule.refresh();
+    expect(schedule.coins, 5);
+    expect(await schedule.equip(EgoItem.rift, true), isFalse);
+    final attempts =
+        await Future.wait([schedule.equip(EgoItem.crown, true), schedule.equip(EgoItem.crown, true)]);
+    expect(attempts, [true, false]);
+    expect(schedule.coins, 2);
+    expect(await schedule.equip(EgoItem.crown, false), isTrue);
+    expect(await schedule.equip(EgoItem.crown, true), isTrue);
+    expect(schedule.coins, 2);
+    final restored = ScheduleProvider();
+    await restored.init();
+    expect(restored.coins, 2);
+    expect(restored.inventory.equipped(EgoItem.crown), isTrue);
+    expect(await restored.equip(EgoItem.sparks, true), isTrue);
+    expect(restored.coins, 0);
+    expect(await restored.equip(EgoItem.aurora, true), isFalse);
+    restored.dispose();
   });
 
   test('six perfect days, holiday and eighth day count as seven', () {

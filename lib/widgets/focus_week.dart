@@ -46,7 +46,7 @@ class _FocusWeekState extends State<FocusWeek> {
       final progress = widget.schedule.progressOn(d);
       final grade = progress.grade;
       final status = switch (grade) {
-        DayGrade.fire => 'Perfect day',
+        DayGrade.fire => 'Fire day, 94 percent or more',
         DayGrade.green => 'At least half done',
         DayGrade.yellow => 'Under half done',
         DayGrade.empty => 'No focus time yet',
@@ -151,7 +151,7 @@ class _FocusWeekState extends State<FocusWeek> {
                             color: SDESColors.cyan),
                         const SizedBox(height: 10),
                         Text(
-                            'Day score compares logged focus time with the full plan. Finish every minute for fire. Green means at least half, yellow means less. Rest days keep your streak.',
+                            'Day score compares logged focus time with the full plan. Fire starts at 94%. Green means 50–93% and yellow means under half. Rest days keep your streak.',
                             style: SDESFonts.body(size: 13, color: SDESColors.textSecondary))
                       ])))
         ]));

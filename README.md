@@ -4,10 +4,14 @@ SDES runs one-time focus schedules and keeps the last 30 session reports on this
 
 ## Home and reminders
 
-- Swipe the week or tap the date to browse plans. Tap a day and use **Add session** to schedule it. Fire marks 100% completion, green at least half, yellow less than half, a faded circle zero, and a dash a rest day.
-- Tap the numbers to see daily progress. Focused time and day score use sessions ending on the selected date. The score divides their combined focused time by their combined planned time. The streak counts perfect scheduled days, skipping days without a plan. A partial day resets the streak at midnight. Unfinished sessions count toward the day's planned time.
+- Swipe the week or tap the date to browse plans. Tap a day and use **Add session** to schedule it. Fire marks 94–100% completion, green 50–93%, yellow less than half, a faded circle zero, and a dash a rest day.
+- Tap the numbers to see daily progress. Focused time and day score use sessions ending on the selected date. The score divides their combined focused time by their combined planned time. The streak counts fire days, skipping days without a plan. A scheduled day below 94% resets the streak at midnight. Unfinished sessions count toward the day's planned time.
 - Daily totals are stored separately from the last 30 reports. Upgrading imports the reports still available on this device.
 - Save a focus session more than five minutes in advance to receive its reminder. The preview includes the title and start time. It does not turn on blocking. Android may defer reminders during deep sleep. The start and end alarms are scheduled separately from the preview.
+
+## Ego Coins
+
+Tap the coin balance on Home or open More → Ego Coins. A closed local day with a score of 94–100% earns 3 coins, 50–93% earns 2, and lower scores or rest days earn none. Today's projection updates as the plan changes. The balance uses saved daily history, including earlier dates, less permanent unlocks. Purchases are local to this installation and equipping an owned item is free. The Aurora theme works across mobile platforms. Android also offers Star trail, Solar crown and Rift strike for the custom shield.
 
 ## Focus controls
 

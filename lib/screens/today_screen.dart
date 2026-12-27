@@ -1,3 +1,5 @@
+import 'coin_shop.dart';
+import '../providers/ego_inventory.dart';
 import '../widgets/session_summary.dart';
 import 'focus_screen.dart';
 import 'package:flutter/material.dart';
@@ -87,7 +89,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     ? 'Allow exact alarms for on-time starts'
                     : null);
     return Scaffold(
-      backgroundColor: SDESColors.bg,
+      backgroundColor: schedule.inventory.equipped(EgoItem.aurora) ? const Color(0xffe6f7f4) : SDESColors.bg,
       body: SafeArea(
           bottom: false,
           child: ListView(
@@ -125,6 +127,7 @@ class _TodayScreenState extends State<TodayScreen> {
                                           size: 14, color: SDESColors.violet, weight: FontWeight.w700))),
                               const Icon(Icons.expand_more, size: 19, color: SDESColors.violet),
                             ])))),
+                if (isToday) const CoinButton(),
                 if (!isToday) TextButton(onPressed: () => select(today), child: const Text('Today')),
                 IconButton(
                     tooltip: 'Previous week',

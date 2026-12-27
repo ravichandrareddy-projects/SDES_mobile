@@ -22,6 +22,15 @@ class MainActivity: FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BLOCKER_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                "egoEffects" -> {
+                    val effects = (call.arguments as List<*>).filterIsInstance<String>().toSet()
+                    FocusScheduler.prefs(this).edit().putStringSet("egoEffects", effects).apply()
+                    result.success(null)
+                }
+                "previewEgo" -> {
+                    EgoPicker.show(this, (call.arguments as List<*>).filterIsInstance<String>().toSet())
+                    result.success(null)
+                }
                 "openEgo" -> {
                     EgoPicker.show(this)
                     result.success(null)
