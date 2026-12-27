@@ -13,6 +13,12 @@ SDES runs one-time focus schedules and keeps the last 30 session reports on this
 
 Tap the coin balance on Home or open More → Ego Coins. A closed local day with a score of 94–100% earns 3 coins, 50–93% earns 2, and lower scores or rest days earn none. Today's projection updates as the plan changes. The balance uses saved daily history, including earlier dates, less permanent unlocks. Purchases are local to this installation and equipping an owned item is free. The Aurora theme works across mobile platforms. Android also offers Star trail, Solar crown and Rift strike for the custom shield.
 
+The gold coin uses the SDES app logo. On Home, the flame moves on qualifying days and on the active streak. Reduced motion keeps it still.
+
+## Test Astra in 3D
+
+Open **More → Settings & Profile → Testing**. Press Play for a three-hit crescent strike. Drag the scene to rotate the camera, scrub the timeline to inspect a pose, or tap **1×** for half speed. The preview runs locally and needs WebGL in the system WebView. It leaves the active 2D shield, focus timer and purchases unchanged.
+
 ## Focus controls
 
 - **Start now** moves an upcoming session to the present. It keeps its original duration and cancels the previous start. Starting during an active window keeps the original end.

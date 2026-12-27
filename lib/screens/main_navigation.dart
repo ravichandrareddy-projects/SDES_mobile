@@ -102,7 +102,10 @@ class _MainNavigationState extends State<MainNavigation> with WidgetsBindingObse
           backgroundColor: SDESColors.bg,
           body: IndexedStack(
             index: _currentIndex,
-            children: _screens,
+            children: [
+              for (var i = 0; i < _screens.length; i++)
+                TickerMode(enabled: _currentIndex == i, child: _screens[i])
+            ],
           ),
           bottomNavigationBar: SDESBottomNav(
             currentIndex: _currentIndex,

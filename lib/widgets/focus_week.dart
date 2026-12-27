@@ -1,3 +1,4 @@
+import 'reward_art.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../providers/schedule_provider.dart';
@@ -27,10 +28,11 @@ class _FocusWeekState extends State<FocusWeek> {
             ? '${duration.inMinutes}m'
             : '${duration.inSeconds}s';
     final pendingToday = widget.schedule.progressOn(now).sessions > history.on(now).sessions;
-    Widget mark(DayGrade grade, bool selected) {
+    final streak = history.streak(now, pendingToday: pendingToday);
+    Widget mark(DayGrade grade, bool selected, int seed) {
       final faded = selected ? Colors.white38 : const Color(0xffc9c6d8);
       return switch (grade) {
-        DayGrade.fire => const Icon(Icons.local_fire_department_rounded, size: 19, color: Color(0xffff7029)),
+        DayGrade.fire => StreakFlame(size: 20, seed: seed),
         DayGrade.green =>
           Icon(Icons.circle, size: 10, color: selected ? const Color(0xff79efcd) : SDESColors.emerald),
         DayGrade.yellow => const Icon(Icons.circle, size: 10, color: Color(0xffeab308)),
@@ -87,16 +89,16 @@ class _FocusWeekState extends State<FocusWeek> {
                                         ? SDESColors.violet
                                         : SDESColors.ink)),
                         const SizedBox(height: 2),
-                        SizedBox(height: 20, child: Center(child: mark(grade, selected))),
+                        SizedBox(height: 20, child: Center(child: mark(grade, selected, d.day))),
                       ])))));
     }
 
-    Widget metric(IconData icon, Color color, String value, String label) => Expanded(
+    Widget metric(Widget icon, String value, String label) => Expanded(
             child: Column(children: [
           FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, color: color, size: 19),
+                icon,
                 const SizedBox(width: 5),
                 Text(value, style: SDESFonts.display(size: 19))
               ])),
@@ -124,10 +126,10 @@ class _FocusWeekState extends State<FocusWeek> {
               child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
                   child: Row(children: [
-                    metric(Icons.local_fire_department_rounded, SDESColors.amber,
-                        '${history.streak(now, pendingToday: pendingToday)}', 'Day streak'),
-                    metric(Icons.timelapse_rounded, SDESColors.cyanLight, time, 'Focused'),
-                    metric(Icons.track_changes_rounded, SDESColors.violetLight,
+                    metric(StreakFlame(size: 24, active: streak > 0), '$streak', 'Day streak'),
+                    metric(const Icon(Icons.timelapse_rounded, color: SDESColors.cyanLight, size: 19), time,
+                        'Focused'),
+                    metric(const Icon(Icons.track_changes_rounded, color: SDESColors.violetLight, size: 19),
                         stats.score == null ? '—' : '${stats.score}%', 'Day score'),
                     Icon(expanded ? Icons.expand_less : Icons.expand_more,
                         color: SDESColors.textMuted, size: 17)

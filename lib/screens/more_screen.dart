@@ -1,3 +1,4 @@
+import '../widgets/reward_art.dart';
 import 'coin_shop.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
@@ -75,7 +76,7 @@ class MoreScreen extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(20, 2, 20, 120),
                     children: [
                       _MenuTile(
-                        icon: Icons.toll_rounded,
+                        art:const SdesCoin(size:34),
                         label: 'Ego Coins',
                         subtitle: 'Daily rewards, balance and shop',
                         color: SDESColors.amber,
@@ -383,7 +384,8 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _MenuTile extends StatelessWidget {
-  final IconData icon;
+  final Widget? art;
+  final IconData? icon;
   final String label;
   final String subtitle;
   final Color color;
@@ -392,7 +394,8 @@ class _MenuTile extends StatelessWidget {
 
   const _MenuTile({
     super.key,
-    required this.icon,
+    this.art,
+    this.icon,
     required this.label,
     required this.subtitle,
     required this.color,
@@ -417,7 +420,7 @@ class _MenuTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(13),
               border: Border.all(color: color.withOpacity(0.28)),
             ),
-            child: Icon(icon, size: 20, color: color),
+            child: art == null ? Icon(icon, size: 20, color: color) : Center(child:art),
           ),
           const SizedBox(width: 14),
           Expanded(

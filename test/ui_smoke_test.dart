@@ -1,3 +1,5 @@
+import 'package:sdes_companion/screens/settings_screen.dart';
+import 'package:sdes_companion/widgets/reward_art.dart';
 import 'package:flutter/services.dart';
 import 'package:sdes_companion/screens/coin_shop.dart';
 import 'package:flutter/material.dart';
@@ -60,6 +62,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_wrap(const TodayScreen()));
+    expect(find.byType(SdesCoin), findsOneWidget);
     await tester.tap(find.byType(CoinButton));
     await tester.pumpAndSettle();
     expect(find.text('Ego Coins'), findsOneWidget);
@@ -116,6 +119,33 @@ void main() {
       <String>[],
       ['sparks']
     ]);
+  });
+
+  testWidgets('Testing is separate from Preferences and has no live controls', (tester) async {
+    await tester.pumpWidget(_wrap(const SettingsScreen()));
+    expect(find.text('MY PROFILE'), findsOneWidget);
+    expect(find.text('3D PREVIEW'), findsNothing);
+    await tester.tap(find.text('Testing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Astra'), findsOneWidget);
+    expect(find.text('3D preview unavailable'), findsOneWidget);
+    expect(find.text('Start now'), findsNothing);
+    await tester.tap(find.text('Preferences'));
+    await tester.pumpAndSettle();
+    expect(find.text('MY PROFILE'), findsOneWidget);
+  });
+
+  testWidgets('flame flickers on earned days and stops for reduced motion', (tester) async {
+    await tester.pumpWidget(_wrap(const StreakFlame()));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    await tester.pumpWidget(
+        _wrap(const MediaQuery(data: MediaQueryData(disableAnimations: true), child: StreakFlame())));
+    await tester.pumpAndSettle();
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(_wrap(const StreakFlame(active: false)));
+    await tester.pumpAndSettle();
+    expect(tester.binding.transientCallbackCount, 0);
   });
 
   final screens = <String, Widget>{

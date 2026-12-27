@@ -1,3 +1,4 @@
+import '../widgets/reward_art.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +24,7 @@ class CoinButton extends StatelessWidget {
           foregroundColor: SDESColors.ink,
           minimumSize: const Size(0, 40)),
       onPressed: () => CoinShop.open(context),
-      icon: const Icon(Icons.toll_rounded, size: 19, color: Color(0xffa45500)),
+      icon: const SdesCoin(size: 24),
       label: Text('$balance',
           semanticsLabel: '$balance Ego Coins, open shop', style: SDESFonts.display(size: 15)),
     );
@@ -189,7 +190,7 @@ class _CoinShopState extends State<CoinShop> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Available balance', style: SDESFonts.body(size: 14, color: Colors.white70)),
                 Row(children: [
-                  const Icon(Icons.toll_rounded, size: 36, color: Color(0xffffd574)),
+                  const SdesCoin(size: 48),
                   const SizedBox(width: 10),
                   Expanded(child: Text('$balance', style: SDESFonts.display(size: 42, color: Colors.white)))
                 ]),
@@ -218,9 +219,9 @@ class _CoinShopState extends State<CoinShop> {
           for (final date in dates.take(14))
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                  history[date] == 3 ? Icons.local_fire_department_rounded : Icons.check_circle_rounded,
-                  color: history[date] == 3 ? SDESColors.amber : SDESColors.emerald),
+              leading: history[date] == 3
+                  ? const StreakFlame(animate: false)
+                  : const Icon(Icons.check_circle_rounded, color: SDESColors.emerald),
               title: Text(DateFormat.yMMMd().format(DateTime.parse(date))),
               trailing: Text('+${history[date]}', style: SDESFonts.display(size: 16)),
             ),

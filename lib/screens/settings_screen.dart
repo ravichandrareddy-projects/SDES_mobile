@@ -1,3 +1,4 @@
+import 'testing_tab.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -141,8 +142,10 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: ListView(
+                  Expanded(child:DefaultTabController(length:2,child:Column(children:[
+                    const TabBar(tabs:[Tab(text:'Preferences'),Tab(text:'Testing')]),
+                    Expanded(child:TabBarView(physics:const NeverScrollableScrollPhysics(),children:[
+                    ListView(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
                       children: [
                         const _SectionTitle(title: 'MY PROFILE'),
@@ -310,7 +313,9 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
+                    const TestingTab(),
+                  ])),
+                  ]))),
                 ],
               ),
             ),

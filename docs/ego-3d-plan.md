@@ -1,5 +1,11 @@
 # SDES Ego in 3D
 
+## Version 1.5.0 preview
+
+Try Astra in **More → Settings & Profile → Testing**. The preview uses a jointed Three.js model and a local WebGL stage in a WebView. The stage and the Three.js license are in `assets/astra/`. Test camera rotation, scrubbing, half speed and replay on the phone before deciding whether to bring 3D to the live shield.
+
+The remaining sections describe the proposed native implementation.
+
 ## First playable build
 
 Start with Astra on Android. Ship one polished, rigged guardian in **More → Ego**, with a preview switch between 2D and 3D. Keep all four existing characters, motion controls, coin balances and purchases. A second character should reuse the same stage, material budget, reward attachments and tests.
