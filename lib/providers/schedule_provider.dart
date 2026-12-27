@@ -37,6 +37,61 @@ class SessionReport {
       json['end'], json['planned'], json['focused'], json['stopped'], json['attempts']);
 }
 
+class FocusDay {
+  const FocusDay({this.planned = 0, this.focused = 0, this.completed = 0, this.sessions = 0});
+  final int planned;
+  final int focused;
+  final int completed;
+  final int sessions;
+  int? get score => planned == 0 ? null : (100 * focused ~/ planned).clamp(0, 100);
+
+  FocusDay add(SessionReport report) => FocusDay(
+        planned: planned + report.planned,
+        focused: focused + report.focused,
+        completed: completed + (!report.stopped && report.focused > 0 ? 1 : 0),
+        sessions: sessions + 1,
+      );
+  Map<String, int> toJson() =>
+      {'planned': planned, 'focused': focused, 'completed': completed, 'sessions': sessions};
+  factory FocusDay.fromJson(Map<String, dynamic> data) => FocusDay(
+      planned: data['planned'],
+      focused: data['focused'],
+      completed: data['completed'],
+      sessions: data['sessions']);
+}
+
+// Use local calendar dates, not elapsed 24-hour periods across DST boundaries.
+class FocusHistory {
+  final Map<String, FocusDay> _days = {};
+  static String _key(DateTime day) => DateUtils.dateOnly(day).toIso8601String().split('T').first;
+  FocusDay on(DateTime day) => _days[_key(day)] ?? const FocusDay();
+
+  void record(SessionReport report) {
+    final date = DateTime.fromMillisecondsSinceEpoch(report.end);
+    _days[_key(date)] = on(date).add(report);
+  }
+
+  int streak(DateTime now) {
+    var day = DateUtils.dateOnly(now);
+    if (on(day).completed == 0) day = DateUtils.addDaysToDate(day, -1);
+    var count = 0;
+    while (on(day).completed > 0) {
+      count++;
+      day = DateUtils.addDaysToDate(day, -1);
+    }
+    return count;
+  }
+
+  void restore(String raw) {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    for (final item in data.entries) {
+      _days[item.key] = FocusDay.fromJson(item.value);
+    }
+  }
+
+  String encode() => jsonEncode(_days);
+}
+
 class ScheduleBlock {
   final String id;
   String title;
@@ -227,10 +282,12 @@ class ScheduleProvider extends ChangeNotifier {
   final List<SessionReport> _reports = [];
   List<SessionReport> get reports => List.unmodifiable(_reports);
 
-  void _record(SessionReport report) {
+  final history = FocusHistory();
+  void _record(SessionReport report, {bool restoring = false}) {
     if (_reports.any((r) => r.key == report.key)) return;
     _reports.add(report);
-    if (DateTime.now().millisecondsSinceEpoch - report.end < 5000) onReport?.call(report);
+    if (!restoring) history.record(report);
+    if (!restoring && DateTime.now().millisecondsSinceEpoch - report.end < 5000) onReport?.call(report);
     _reports.sort((a, b) => b.end.compareTo(a.end));
     if (_reports.length > 30) _reports.removeLast();
   }
@@ -256,14 +313,19 @@ class ScheduleProvider extends ChangeNotifier {
         // Timed reports remain available without Android usage data.
       }
     }
+    await prefs.setString('focus_days', history.encode());
     await prefs.setStringList('focus_reports', _reports.map((r) => jsonEncode(r.toJson())).toList());
   }
 
   Future<void> init({SettingsProvider? settings}) async {
     _settings = settings;
     final prefs = await SharedPreferences.getInstance();
+    final savedDays = prefs.getString('focus_days');
+    if (savedDays != null) history.restore(savedDays);
     for (final raw in prefs.getStringList('focus_reports') ?? <String>[]) {
-      _record(SessionReport.fromJson(jsonDecode(raw)));
+      final report = SessionReport.fromJson(jsonDecode(raw));
+      if (savedDays == null) history.record(report);
+      _record(report, restoring: true);
     }
     for (final raw in prefs.getStringList('schedule_blocks') ?? <String>[]) {
       try {

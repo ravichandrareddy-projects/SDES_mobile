@@ -35,6 +35,26 @@ internal object FocusNotifications {
             .setSmallIcon(R.drawable.ic_focus).setContentIntent(tap).setOnlyAlertOnce(true).build()
     }
 
+    fun preview(ctx: Context, window: FocusWindow?, delivered: Boolean, now: Long) {
+        val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val prefs = FocusScheduler.prefs(ctx)
+        val key = window?.let { it.id + "_" + it.start + "_" + it.title }
+        val previous = prefs.getString("preview", null)
+        if (previous == key) return
+        if (previous != null) {
+            manager.cancel(8891)
+            prefs.edit().remove("preview").apply()
+        }
+        if (!delivered || window == null || !manager.areNotificationsEnabled()) return
+        val time = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(window.start))
+        val minutes = (window.start - now + 59_999L) / 60_000L
+        val title = if (minutes == 1L) "Focus starts in 1 minute" else "Focus starts in $minutes minutes"
+        val alert = build(ctx, title, window.title + " · " + time, false)
+        alert.flags = Notification.FLAG_AUTO_CANCEL
+        manager.notify(8891, alert)
+        prefs.edit().putString("preview", key).apply()
+    }
+
     fun finished(ctx: Context, report: SessionResult) {
         val prefs = FocusScheduler.prefs(ctx)
         if (report.end <= prefs.getLong("lastReport", 0L)) return

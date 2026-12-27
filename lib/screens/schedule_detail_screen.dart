@@ -14,7 +14,8 @@ import 'permissions_setup_screen.dart';
 
 class ScheduleDetailScreen extends StatefulWidget {
   final ScheduleBlock? block;
-  const ScheduleDetailScreen({super.key, this.block});
+  final DateTime? initialDate;
+  const ScheduleDetailScreen({super.key, this.block, this.initialDate});
 
   @override
   State<ScheduleDetailScreen> createState() => _ScheduleDetailScreenState();
@@ -23,6 +24,7 @@ class ScheduleDetailScreen extends StatefulWidget {
 class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
   late TextEditingController _titleController;
   late TextEditingController _tasksController;
+  late DateTime _date;
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
   late String _category;
@@ -48,7 +50,8 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
     _titleController = TextEditingController(text: widget.block?.title ?? '');
     _tasksController = TextEditingController(text: widget.block?.tasks.join(', ') ?? '');
 
-    final start = DateTime.now().add(const Duration(minutes: 5));
+    final start = DateTime.now().add(const Duration(minutes: 10));
+    _date = DateUtils.dateOnly(widget.block?.start ?? widget.initialDate ?? start);
     _startTime = TimeOfDay.fromDateTime(start);
     _endTime = TimeOfDay.fromDateTime(
         start.add(Duration(minutes: context.read<SettingsProvider>().focusDurationMinutes)));
@@ -123,20 +126,32 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
       });
   }
 
+  DateTime _onDate(TimeOfDay time) => DateTime(_date.year, _date.month, _date.day, time.hour, time.minute);
+
+  Future<void> _pickDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: _date.isBefore(today) ? _date : today,
+      lastDate: DateTime(today.year + 5, 12, 31),
+    );
+    if (mounted && picked != null) setState(() => _date = picked);
+  }
+
   String get _timing {
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day, _startTime.hour, _startTime.minute);
-    final end = DateTime(now.year, now.month, now.day, _endTime.hour, _endTime.minute);
-    final old = widget.block;
-    if (old != null &&
-        !old.isCompleted &&
-        old.startTime == _formatTime(_startTime) &&
-        old.endTime == _formatTime(_endTime)) return '${old.dayLabel} · $_durationMinutes min';
+    final start = _onDate(_startTime);
+    final end = _onDate(_endTime);
     if (start == end) return 'Choose different times';
-    if (end.isBefore(start)) return 'Overnight · $_durationMinutes min';
-    if (!end.isAfter(now)) return 'Tomorrow · $_durationMinutes min';
+    final overnight = end.isBefore(start);
+    if (!(overnight ? DateTime(_date.year, _date.month, _date.day + 1, _endTime.hour, _endTime.minute) : end)
+        .isAfter(now)) return 'Choose a later date or time';
     if (!start.isAfter(now)) return 'Starts immediately · ends at ${_formatTime(_endTime)}';
-    return 'Today · $_durationMinutes min';
+    final alert = _category != 'Break' && start.difference(now).inMinutes >= 5
+        ? ' · Reminder at ${DateFormat('h:mm a').format(start.subtract(const Duration(minutes: 5)))}'
+        : '';
+    return '${overnight ? "Overnight · " : ""}$_durationMinutes min$alert';
   }
 
   int get _durationMinutes {
@@ -200,10 +215,18 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
         if (!mounted) return;
       }
     }
+    newBlock.resolve(_date);
+    if (!startNow && !newBlock.end.isAfter(DateTime.now())) {
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Choose a later date or time.')));
+      return;
+    }
     final old = widget.block;
     if (!startNow &&
         old != null &&
         !old.isCompleted &&
+        DateUtils.isSameDay(old.start, _date) &&
         old.startTime == newBlock.startTime &&
         old.endTime == newBlock.endTime) {
       newBlock.start = old.start;
@@ -254,10 +277,11 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
                       onTap: () => Navigator.pop(context),
                     ),
                     const SizedBox(width: 12),
-                    Text(
+                    Expanded(
+                        child: Text(
                       isNew ? 'Create Schedule' : 'Edit Schedule',
                       style: SDESFonts.display(size: 20, weight: FontWeight.w800),
-                    ),
+                    )),
                   ],
                 ),
               ),
@@ -279,7 +303,18 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
                               hintText: 'e.g. Python Core & DSA Practice',
                             ),
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 8),
+                          Material(
+                              color: Colors.transparent,
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(Icons.calendar_month_rounded, color: currentColor),
+                                title: Text(DateFormat('EEE, MMM d, yyyy').format(_date),
+                                    style: SDESFonts.body(size: 15, weight: FontWeight.w700)),
+                                trailing: const Icon(Icons.expand_more),
+                                onTap: _pickDate,
+                              )),
+                          const SizedBox(height: 8),
                           Row(
                             children: [
                               Expanded(
@@ -308,7 +343,8 @@ class _ScheduleDetailScreenState extends State<ScheduleDetailScreen> {
                           const SizedBox(height: 8),
                           Text(
                             _timing,
-                            style: SDESFonts.mono(size: 10, color: currentColor, weight: FontWeight.w700),
+                            style: SDESFonts.body(
+                                size: 13, color: SDESColors.textSecondary, weight: FontWeight.w600),
                           ),
                           const SizedBox(height: 18),
                           if (!Platform.isIOS && !context.watch<SettingsProvider>().isMobileOnly) ...[

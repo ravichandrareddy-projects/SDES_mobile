@@ -1,6 +1,13 @@
 # SDES Mobile
 
-SDES runs one-time focus schedules and keeps the last 30 session reports on this device. The timer uses the saved start and end timestamps. If you create a session already in progress, scoring starts when you save it. If both times have passed, a newly scheduled session starts tomorrow. An earlier end time means the next day.
+SDES runs one-time focus schedules and keeps the last 30 session reports on this device. The timer uses the saved start and end timestamps. If you create a session already in progress, scoring starts when you save it. Choose a date in the editor. If both times have passed on that date, the editor asks for a later day or time. An earlier end time means the next day.
+
+## Home and reminders
+
+- Swipe the week or tap the date to browse plans. Tap a day and use **Add session** to schedule it. Green dots mark completed focus days. Violet dots mark planned sessions.
+- Tap the numbers to see daily progress. Focused time and day score use sessions ending on the selected date. The score divides their combined focused time by their combined planned time. A streak counts consecutive days with a completed session and positive focus time, starting with today or yesterday. Early stops contribute time but do not extend the streak.
+- Daily totals are stored separately from the last 30 reports. Upgrading imports the reports still available on this device.
+- Save a focus session more than five minutes in advance to receive its reminder. The preview includes the title and start time. It does not turn on blocking. Android may defer reminders during deep sleep. The start and end alarms are scheduled separately from the preview.
 
 ## Focus controls
 
@@ -11,7 +18,7 @@ SDES runs one-time focus schedules and keeps the last 30 session reports on this
 
 ## Android
 
-Use Flutter 3.50.4, Android SDK 36 and a compatible JDK. Run `flutter pub get`, `flutter test`, then `flutter build apk --release`. The repository uses the local debug signing key for sideload testing. Set up release signing before store distribution. The native unit tests run with `./gradlew :app:testReleaseUnitTest` inside android after Flutter initializes the wrapper.
+Use Flutter 3.50.4, Android SDK 36 and a compatible JDK. Run `flutter pub get`, `flutter test`, then `flutter build apk --release`. The repository uses the local debug signing key for sideload testing. Set up release signing before store distribution. The native unit tests run with `./gradlew :app:testDebugUnitTest` inside android after Flutter initializes the wrapper.
 
 Grant Usage Access and Display over other apps. Allow notifications and Alarms & reminders for scheduled starts. When exact alarms are disabled Android can delay delivery. Force-stopping SDES in system settings prevents background work until reopened.
 

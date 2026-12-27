@@ -52,6 +52,24 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  testWidgets('compact Home shows metrics and navigates weeks and dates', (tester) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_wrap(const TodayScreen()));
+    await tester.tap(find.text('Day score'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Day score compares'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next week'));
+    await tester.pumpAndSettle();
+    expect(find.text('Today'), findsOneWidget);
+    await tester.tap(find.text('Add session'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create Schedule'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   final screens = <String, Widget>{
     'MainNavigation': const MainNavigation(),
     'TodayScreen': const TodayScreen(),

@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../theme/sdes_theme.dart';
-import '../providers/app_state.dart';
+import 'dart:async';
+import '../widgets/focus_week.dart';
 import '../providers/user_profile_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../providers/settings_provider.dart';
@@ -17,22 +18,66 @@ import 'connection_center_screen.dart';
 import 'permissions_setup_screen.dart';
 import 'ai_schedule_bridge_sheet.dart';
 
-class TodayScreen extends StatelessWidget {
+class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
 
   @override
+  State<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<TodayScreen> {
+  DateTime? selection;
+  late final Timer clock;
+  @override
+  void initState() {
+    super.initState();
+    clock = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    clock.cancel();
+    super.dispose();
+  }
+
+  void select(DateTime day) {
+    final today = DateTime.now();
+    if (day.year < 2000 || day.year > today.year + 5) return;
+    setState(() => selection = DateUtils.isSameDay(day, today) ? null : DateUtils.dateOnly(day));
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final app = context.watch<AppStateProvider>();
+    final now = DateTime.now();
+    final today = DateUtils.dateOnly(now);
+    final day = selection ?? today;
+    final isToday = day == today;
+    final greeting = now.hour < 12
+        ? 'Good morning'
+        : now.hour < 17
+            ? 'Good afternoon'
+            : 'Good evening';
     final schedule = context.watch<ScheduleProvider>();
     final settings = context.watch<SettingsProvider>();
     final perms = context.watch<SystemPermissionsProvider>();
     final profile = context.watch<UserProfileProvider>();
     final tutorial = context.read<TutorialProvider>();
-    final current = schedule.current(DateTime.now());
-    final featured = schedule.activeOrNextFocusBlock();
-    final sessions = schedule.blocks.where((b) => !b.isCompleted && b != featured);
+    final current = schedule.current(now);
+    final featured = current ?? (isToday ? schedule.activeOrNextFocusBlock() : null);
+    final sessions = schedule.blocks
+        .where((b) => !b.isCompleted && b != featured && DateUtils.isSameDay(b.start, day))
+        .toList();
     void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-    void edit([ScheduleBlock? b]) => open(ScheduleDetailScreen(block: b));
+    void edit([ScheduleBlock? b]) => open(ScheduleDetailScreen(block: b, initialDate: isToday ? null : day));
+    Future<void> calendar() async {
+      final d = await showDatePicker(
+          context: context,
+          initialDate: day,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(now.year + 5, 12, 31));
+      if (mounted && d != null) select(d);
+    }
+
     final warning = schedule.warning ??
         (!perms.blockingReady
             ? 'Set up app blocking'
@@ -50,9 +95,8 @@ class TodayScreen extends StatelessWidget {
             children: [
               Row(children: [
                 Expanded(
-                    child: Text(DateFormat('EEEE, d MMMM').format(DateTime.now()),
-                        style: SDESFonts.body(
-                            size: 14, weight: FontWeight.w600, color: SDESColors.textSecondary))),
+                    child: Text('$greeting, ${profile.name}',
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: SDESFonts.display(size: 22))),
                 IconButton(
                   key: tutorial.keyFor('today_mode_pill'),
                   tooltip: settings.isMobileOnly ? 'Shield setup' : 'Desktop connection',
@@ -66,21 +110,44 @@ class TodayScreen extends StatelessWidget {
                     onPressed: () => TutorialHubSheet.open(context),
                     icon: const Icon(Icons.help_outline_rounded)),
               ]),
-              Text('${app.greeting}, ${profile.name}',
-                  style: SDESFonts.display(size: 26, weight: FontWeight.w800)),
-              const SizedBox(height: 20),
-              if (current == null) const SessionSummary(),
-              FocusCard(key: tutorial.keyFor('today_timer_card')),
-              if (current != null && schedule.reports.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const SessionSummary()
+              Row(children: [
+                Expanded(
+                    child: InkWell(
+                        onTap: calendar,
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Row(children: [
+                              const Icon(Icons.calendar_today_outlined, size: 16, color: SDESColors.violet),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                  child: Text(DateFormat('EEE, d MMM yyyy').format(day),
+                                      style: SDESFonts.body(
+                                          size: 14, color: SDESColors.violet, weight: FontWeight.w700))),
+                              const Icon(Icons.expand_more, size: 19, color: SDESColors.violet),
+                            ])))),
+                if (!isToday) TextButton(onPressed: () => select(today), child: const Text('Today')),
+                IconButton(
+                    tooltip: 'Previous week',
+                    onPressed: () => select(DateUtils.addDaysToDate(day, -7)),
+                    icon: const Icon(Icons.chevron_left)),
+                IconButton(
+                    tooltip: 'Next week',
+                    onPressed: () => select(DateUtils.addDaysToDate(day, 7)),
+                    icon: const Icon(Icons.chevron_right)),
+              ]),
+              FocusWeek(day: day, schedule: schedule, onDay: select),
+              const SizedBox(height: 16),
+              if (isToday || current != null) ...[
+                FocusCard(key: tutorial.keyFor('today_timer_card')),
+                const SizedBox(height: 12),
               ],
+              SessionSummary(day: day),
               if (settings.alwaysBlockedPackages.isNotEmpty)
                 TextButton(
                     onPressed: () => open(const AppRestrictionsScreen()),
                     child:
                         Text('Always blocked, even after Stop · ${settings.alwaysBlockedPackages.length}')),
-              if (warning != null)
+              if (warning != null && isToday)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.info_outline, color: SDESColors.amber),
@@ -90,19 +157,24 @@ class TodayScreen extends StatelessWidget {
                 ),
               const SizedBox(height: 14),
               Row(children: [
-                Expanded(child: Text('Up next', style: SDESFonts.display(size: 20, weight: FontWeight.w800))),
-                TextButton.icon(
-                    onPressed: () => edit(), icon: const Icon(Icons.add), label: const Text('Add session')),
+                Expanded(
+                    child: Text(isToday ? 'Today’s plan' : DateFormat('EEEE').format(day),
+                        style: SDESFonts.display(size: 20, weight: FontWeight.w800))),
+                if (!day.isBefore(today))
+                  TextButton.icon(
+                      onPressed: () => edit(), icon: const Icon(Icons.add), label: const Text('Add session')),
               ]),
               if (sessions.isEmpty)
                 Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: Text(
-                        featured == null
-                            ? 'Choose a goal, a time and the apps you want to pause.'
-                            : 'No other sessions planned.',
+                        day.isBefore(today)
+                            ? 'No more sessions on this date.'
+                            : featured != null && DateUtils.isSameDay(featured.start, day)
+                                ? 'No other sessions planned.'
+                                : 'No sessions planned for this day.',
                         style: SDESFonts.body(size: 14, color: SDESColors.textSecondary))),
-              for (final b in sessions.take(4))
+              for (final b in sessions)
                 Card(
                   color: Colors.white,
                   elevation: 0,

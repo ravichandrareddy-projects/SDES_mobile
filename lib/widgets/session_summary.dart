@@ -5,7 +5,8 @@ import '../providers/schedule_provider.dart';
 import '../theme/sdes_theme.dart';
 
 class SessionSummary extends StatelessWidget {
-  const SessionSummary({super.key});
+  const SessionSummary({super.key, this.day});
+  final DateTime? day;
 
   static String _time(int ms) {
     final seconds = ms ~/ 1000;
@@ -17,8 +18,10 @@ class SessionSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final history = context.watch<ScheduleProvider>().reports;
-    if (history.isEmpty) return const SizedBox.shrink();
-    final latest = history.first;
+    final latest = history
+        .where((r) => day == null || DateUtils.isSameDay(day, DateTime.fromMillisecondsSinceEpoch(r.end)))
+        .firstOrNull;
+    if (latest == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Material(

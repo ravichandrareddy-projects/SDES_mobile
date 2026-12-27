@@ -55,6 +55,40 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
   });
 
+  test('daily scores and streaks survive report trimming and cross month boundaries', () {
+    final history = FocusHistory();
+    final today = DateTime(2027, 1, 4);
+    for (var i = 1; i <= 35; i++) {
+      final end = DateUtils.addDaysToDate(today, -i).millisecondsSinceEpoch;
+      history.record(SessionReport('s$i', 'Read', end, 60000, 60000, false));
+    }
+    history.record(SessionReport('a', 'Write', today.millisecondsSinceEpoch, 180000, 60000, true));
+    expect(history.streak(today), 35);
+    expect(history.on(today).score, 33);
+    expect(history.streak(DateTime(2027, 1, 5)), 0);
+    history.record(SessionReport('b', 'Read', today.millisecondsSinceEpoch, 60000, 60000, false));
+    final restored = FocusHistory()..restore(history.encode());
+    expect(restored.streak(today), 36);
+    expect(restored.on(today).score, 50);
+    expect(restored.on(today).completed, 1);
+  });
+
+  test('retained reports migrate into daily totals only once', () async {
+    final time = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('focus_days');
+    await prefs.setStringList('focus_reports', [
+      jsonEncode(SessionReport('old', 'Read', time.millisecondsSinceEpoch, 2000, 2000, false, 0).toJson())
+    ]);
+    for (var i = 0; i < 2; i++) {
+      final provider = ScheduleProvider();
+      await provider.init();
+      expect(provider.history.on(time).sessions, 1);
+      expect(provider.history.streak(time), 1);
+      provider.dispose();
+    }
+  });
+
   test('score excludes pause time and early stop is not counted as a completion', () {
     final begin = DateTime(2026, 12, 24, 10);
     final block = session()..resolve(begin);

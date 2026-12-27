@@ -31,7 +31,11 @@ internal data class FocusPlan(
     fun active(now: Long) = windows.lastOrNull { it.start <= now && now < it.end }
     fun next(now: Long) = (windows.flatMap { listOf(it.start, it.end) } + results.map { it.end }).filter { it > now }.minOrNull()
 
+    fun nextReminder(now: Long) = windows.firstOrNull { it.start - LEAD > now }
+    fun dueReminder(now: Long) = windows.lastOrNull { it.start > now && it.start - LEAD <= now }
+
     companion object {
+        const val LEAD = 5 * 60_000L
         private fun JSONObject.packages(key: String): Set<String> {
             val list = optJSONArray(key) ?: return emptySet()
             return (0 until list.length()).map { list.getString(it) }.toSet()
@@ -72,6 +76,35 @@ internal object FocusScheduler {
         reconcile(ctx, plan)
     }
 
+    // Keep previews separate from the allow-while-idle timer. The reminder
+    // must never spend the idle wake-up allowance needed by a session start.
+    const val PREVIEW = "com.sdes.focus.REMIND"
+    fun reminders(ctx: Context, plan: FocusPlan, now: Long) {
+        val alarms = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val signal = PendingIntent.getBroadcast(ctx, 1,
+            Intent(ctx, ScheduleReceiver::class.java).setAction(PREVIEW),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // A start/end broadcast can arrive at the exact same instant as a preview.
+        // Consume the armed start once, whichever receiver runs first.
+        val prefs = prefs(ctx)
+        val armed = prefs.getLong("reminderStart", -1L)
+        val upcoming = plan.nextReminder(now)
+        val nextStart = upcoming?.start ?: -1L
+        if (armed != nextStart) prefs.edit().putLong("reminderStart", nextStart).apply()
+        if (upcoming == null) {
+            alarms.cancel(signal)
+        } else {
+            val at = upcoming.start - FocusPlan.LEAD
+            try {
+                alarms.setExact(AlarmManager.RTC_WAKEUP, at, signal)
+            } catch (_: SecurityException) {
+                alarms.set(AlarmManager.RTC_WAKEUP, at, signal)
+            }
+        }
+        val due = plan.dueReminder(now)
+        FocusNotifications.preview(ctx, due, due?.start == armed, now)
+    }
+
     fun reconcile(ctx: Context, plan: FocusPlan = read(ctx)) {
         val now = System.currentTimeMillis()
         val alarms = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -93,6 +126,7 @@ internal object FocusScheduler {
                 alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, signal)
             }
         }
+        reminders(ctx, plan, now)
         val finished = plan.results.filter { it.end <= now }.maxByOrNull { it.end }
         if (finished != null && now - finished.end < 3600000L) {
             FocusNotifications.finished(ctx, finished)
@@ -111,6 +145,10 @@ internal object FocusScheduler {
 class ScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
+            if (intent.action == FocusScheduler.PREVIEW) {
+                FocusScheduler.reminders(context, FocusScheduler.read(context), System.currentTimeMillis())
+                return
+            }
             FocusScheduler.reconcile(context)
         } catch (error: Exception) {
             Log.e("FocusScheduler", "Could not resume focus service", error)

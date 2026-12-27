@@ -69,13 +69,20 @@ class FocusCard extends StatelessWidget {
         .padLeft(8, '0');
     final count = block == null ? settings.activeBlockedPackages.length : schedule.appsFor(block).length;
     final all = block == null ? settings.blockAllDuringFocus : schedule.blocksAll(block);
+    final upcoming = block != null && !running && !paused;
+    final until = block?.start.difference(DateTime.now()).inSeconds ?? 0;
+    final preview = until > 3600
+        ? 'Starts automatically · ${remaining.inMinutes} min'
+        : until < 60
+            ? 'Starting in less than a minute'
+            : 'Starts in ${(until / 60).ceil()} min · ${remaining.inMinutes} min session';
     const mint = Color(0xff79efcd);
     const ink = SDESColors.ink;
     void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
     void edit([ScheduleBlock? b]) => open(ScheduleDetailScreen(block: b));
     return Container(
       padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(30)),
+      decoration: BoxDecoration(gradient: SDESColors.cosmicGradient, borderRadius: BorderRadius.circular(30)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Icon(running ? Icons.timelapse_rounded : Icons.schedule_rounded, size: 18, color: mint),
@@ -87,7 +94,7 @@ class FocusCard extends StatelessWidget {
                       : paused
                           ? 'Paused · ends at ${block?.endTime ?? ""}'
                           : block == null
-                              ? 'Ready when you are'
+                              ? 'QUICK PLAN'
                               : '${block.dayLabel} · ${block.startTime} – ${block.endTime}',
                   style: SDESFonts.body(size: 13, color: mint, weight: FontWeight.w700))),
           if (block != null)
@@ -101,29 +108,50 @@ class FocusCard extends StatelessWidget {
                 onPressed: () => edit(block)),
         ]),
         const SizedBox(height: 6),
-        Text(block?.title ?? 'Plan your focus',
+        Text(block?.title ?? 'What’s your next goal?',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: SDESFonts.display(size: 22, weight: FontWeight.w700, color: Colors.white)),
         const SizedBox(height: 5),
-        FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(clock,
-                style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 62,
-                    letterSpacing: -2,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                    fontFeatures: [FontFeature.tabularFigures()]))),
-        const SizedBox(height: 12),
-        LinearProgressIndicator(
-          value: focus.progressPercent,
-          minHeight: 5,
-          borderRadius: BorderRadius.circular(8),
-          color: mint,
-          backgroundColor: Colors.white24,
-        ),
+        if (block == null)
+          Text(
+              'Choose a time and the apps you want to pause. We’ll remind you five minutes before focus starts.',
+              style: SDESFonts.body(size: 14, color: const Color(0xffded9ff)))
+        else if (upcoming) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            Icon(perms.notification ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
+                color: mint, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(preview,
+                    style: SDESFonts.body(size: 14, weight: FontWeight.w600, color: Colors.white))),
+          ]),
+          if (perms.notification && until >= 300)
+            Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Reminder 5 min before focus',
+                    style: SDESFonts.body(size: 13, color: const Color(0xffded9ff)))),
+        ] else ...[
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(clock,
+                  style: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 62,
+                      letterSpacing: -2,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                      fontFeatures: [FontFeature.tabularFigures()]))),
+          const SizedBox(height: 12),
+          LinearProgressIndicator(
+            value: focus.progressPercent,
+            minHeight: 5,
+            borderRadius: BorderRadius.circular(8),
+            color: mint,
+            backgroundColor: Colors.white24,
+          ),
+        ],
         TextButton.icon(
           style: TextButton.styleFrom(foregroundColor: const Color(0xffded9ff), padding: EdgeInsets.zero),
           onPressed: () => block?.customApps == true ? edit(block) : open(const AppRestrictionsScreen()),

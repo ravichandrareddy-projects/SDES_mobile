@@ -86,11 +86,17 @@ import UserNotifications
         let now = Date()
         let future = plan.windows.filter { $0.starts > now }
         let outcomes = plan.reports ?? []
+        let previews = future.filter { $0.starts.timeIntervalSince(now) > 300 }
+        let previewIds = previews.map { "preview." + $0.name.rawValue }
         let ids = future.map { $0.name.rawValue } + outcomes.filter {
             Date(timeIntervalSince1970: Double($0.end) / 1000) > now
         }.map { "end." + $0.key }
         notifications.removePendingNotificationRequests(withIdentifiers: old)
-        defaults.set(ids, forKey: "alerts")
+        let activePreviews = Set(future.map { "preview." + $0.name.rawValue })
+        notifications.removeDeliveredNotifications(withIdentifiers: old.filter {
+            $0.hasPrefix("preview.") && !activePreviews.contains($0)
+        })
+        defaults.set(ids + Array(activePreviews), forKey: "alerts")
         let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
         func components(_ date: Date) -> DateComponents {
             Calendar.current.dateComponents(fields, from: date)
@@ -102,6 +108,16 @@ import UserNotifications
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components(window.starts), repeats: false)
             notifications.add(UNNotificationRequest(identifier: window.name.rawValue, content: content, trigger: trigger))
+        }
+
+        for (window, identifier) in zip(previews, previewIds) {
+            let content = UNMutableNotificationContent()
+            content.title = "Focus starts in 5 minutes"
+            content.body = window.title + " · " + window.starts.formatted(date: .omitted, time: .shortened)
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(
+                dateMatching: components(window.starts.addingTimeInterval(-300)), repeats: false)
+            notifications.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
         }
 
         for report in outcomes {
