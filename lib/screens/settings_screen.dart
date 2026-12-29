@@ -9,6 +9,7 @@ import '../providers/user_profile_provider.dart';
 import '../providers/system_permissions_provider.dart';
 import '../providers/focus_provider.dart';
 import 'permissions_setup_screen.dart';
+import 'supabase_login_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -228,6 +229,20 @@ class SettingsScreen extends StatelessWidget {
                                                     onSave: profile.setGoal,
                                                   ),
                                                 ],
+                                              ),
+                                            ),
+                                            const SizedBox(height: 18),
+                                            const _SectionTitle(title: 'SDES ACCOUNT'),
+                                            GlassCard(
+                                              child: _SettingRow(
+                                                label: 'Supabase Login (Google / Email)',
+                                                value: 'Sign In',
+                                                onTap: () => Navigator.push(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (_) => const SupabaseLoginScreen(),
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                             const SizedBox(height: 18),
