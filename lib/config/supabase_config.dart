@@ -6,7 +6,7 @@ class SDESSupabaseConfig {
   static const String url = '';
   static const String anonKey = '';
 
-  static const String websiteLoginUrl = 'https://sdes-website.vercel.app/login';
+  static const String websiteLoginUrl = 'https://sdoes.indevs.in/login';
 
   static bool get isConfigured =>
       url.startsWith('https://') && anonKey.trim().length > 20;
