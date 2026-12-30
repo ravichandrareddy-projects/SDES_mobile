@@ -70,7 +70,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
     final creds = DesktopSyncService.parsePairingPayload(raw);
     if (creds == null) {
       setState(() {
-        _statusMsg = 'Unrecognized QR code. Open SDES Desktop → Mobile Companion to display the pairing QR.';
+        _statusMsg = 'Unrecognized QR code. Open SDOES Desktop → Mobile Companion to display the pairing QR.';
       });
       return;
     }
@@ -174,7 +174,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
         SnackBar(
           content: Text(_isSignUp
               ? 'Account created & Android hardware verified!'
-              : 'Signed in! Auto-syncing with SDES Desktop…'),
+              : 'Signed in! Auto-syncing with SDOES Desktop…'),
           backgroundColor: SDESColors.emerald,
         ),
       );
@@ -499,7 +499,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Point at the QR code in SDES Desktop → Mobile Companion',
+                  'Point at the QR code in SDOES Desktop → Mobile Companion',
                   textAlign: TextAlign.center,
                   style: SDESFonts.body(size: 13, color: SDESColors.textSecondary),
                 ),
@@ -910,7 +910,7 @@ class _ConnectionCenterScreenState extends State<ConnectionCenterScreen> {
                   ),
                 ] else ...[
                   Text(
-                    'Waiting for SDES Desktop to sign in with ${cloud.user!.email}…',
+                    'Waiting for SDOES Desktop to sign in with ${cloud.user!.email}…',
                     style: SDESFonts.body(size: 12, color: SDESColors.textMuted),
                   ),
                 ],

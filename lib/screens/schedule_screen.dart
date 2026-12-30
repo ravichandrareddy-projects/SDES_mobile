@@ -67,7 +67,7 @@ class ScheduleScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Curved Signature SDES Header
+                // Curved Signature SDOES Header
                 Container(
                   padding: EdgeInsets.fromLTRB(
                     22,

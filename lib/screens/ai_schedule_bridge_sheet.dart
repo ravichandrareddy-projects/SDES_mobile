@@ -94,8 +94,8 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
       SnackBar(
         content: Text(
           launched
-              ? 'SDES prompt copied! Paste in ${llm.name} (it won\'t auto-send) & pick a plan.'
-              : 'SDES prompt copied! Open ${llm.url} in your browser and paste it.',
+              ? 'SDOES prompt copied! Paste in ${llm.name} (it won\'t auto-send) & pick a plan.'
+              : 'SDOES prompt copied! Open ${llm.url} in your browser and paste it.',
         ),
         duration: const Duration(seconds: 4),
       ),
@@ -167,7 +167,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
 
       await scheduleProv.importAiBlocks(mobileBlocks, replaceToday: _replaceToday);
 
-      // If paired with SDES Desktop, push full desktop allowlists over LAN too!
+      // If paired with SDOES Desktop, push full desktop allowlists over LAN too!
       String desktopNote = '';
       final creds = appState.credentials;
       if (settingsProv.useDesktopCompanion && creds != null && appState.isConnected) {
@@ -214,7 +214,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
     final canLaunchLlm = mobileOnly || isConnected;
     final desktopLabel = appState.isConnected
         ? appState.desktopName
-        : (cloud.connectedDesktop?.deviceName ?? 'SDES Desktop');
+        : (cloud.connectedDesktop?.deviceName ?? 'SDOES Desktop');
     final desktopCount = appState.desktopInstalledApps.isNotEmpty
         ? appState.desktopInstalledApps.length
         : cloud.cloudDesktopApps.length;
@@ -476,7 +476,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                                         await Clipboard.setData(ClipboardData(text: masterPrompt));
                                         if (!mounted) return;
                                         ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('SDES prompt copied to clipboard!')),
+                                          const SnackBar(content: Text('SDOES prompt copied to clipboard!')),
                                         );
                                       }
                                     : null,
@@ -503,7 +503,7 @@ class _AiScheduleBridgeSheetState extends State<AiScheduleBridgeSheet> {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _showPromptPreview ? 'Hide prompt preview' : 'Preview SDES prompt',
+                                  _showPromptPreview ? 'Hide prompt preview' : 'Preview SDOES prompt',
                                   style: SDESFonts.body(
                                     size: 11,
                                     weight: FontWeight.w600,

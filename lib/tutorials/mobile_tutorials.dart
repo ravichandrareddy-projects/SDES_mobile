@@ -71,7 +71,7 @@ const List<MobileTutorialFlow> kMobileTutorialFlows = [
       MobileTutorialStep(
         id: 'm-welcome-mode',
         title: 'Device Mode & Sync',
-        description: 'Shows whether SDES runs in Mobile-Only mode or pairs with your laptop via LAN or Cloud.',
+        description: 'Shows whether SDOES runs in Mobile-Only mode or pairs with your laptop via LAN or Cloud.',
         targetId: 'today_mode_pill',
         tabIndex: 0,
         padding: 6,

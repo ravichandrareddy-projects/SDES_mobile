@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Centralized Firebase configuration for SDES (Strict Discipline Enforcement System).
+/// Centralized Firebase configuration for SDOES (Strict Discipline Obsessed EGO System).
 ///
-/// Edit `c:\Users\Admin\Desktop\SDES\sdes_firebase_config.json` and run
+/// Edit `c:\Users\Admin\Desktop\SDOES\sdes_firebase_config.json` and run
 /// `.\apply_firebase_config.ps1` (which updates `assets/firebase_config.json`),
-/// OR paste your Firebase Web App snippet directly inside the SDES Cloud Login screen.
+/// OR paste your Firebase Web App snippet directly inside the SDOES Cloud Login screen.
 class SDESFirebaseConfig {
   final String apiKey;
   final String authDomain;
@@ -97,7 +97,7 @@ class SDESFirebaseConfig {
 class SDESFirebaseConfigStore {
   static const _runtimeKey = 'sdes_firebase_runtime_config_v1';
   static const masterConfigHintPath =
-      r'C:\Users\Admin\Desktop\SDES\sdes_firebase_config.json';
+      r'C:\Users\Admin\Desktop\SDOES\sdes_firebase_config.json';
 
   static Future<SDESFirebaseConfig> loadEffective() async {
     try {

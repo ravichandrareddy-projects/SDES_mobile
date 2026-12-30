@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// SDES Daylight Focus Design Tokens — airy, bright, high-contrast, zero muddy dark glass.
+/// SDOES Daylight Focus Design Tokens — airy, bright, high-contrast, zero muddy dark glass.
 class SDESColors {
-  // Core SDES Signature Pearl-Alabaster & Iris-Mint Daylight Palette (distinct from sky-blue apps)
+  // Core SDOES Signature Pearl-Alabaster & Iris-Mint Daylight Palette (distinct from sky-blue apps)
   static const Color bg = Color(0xFFF8F7FC);
   static const Color bgDeep = Color(0xFFEFECF8);
   static const Color surface = Color(0xFFFFFFFF);
@@ -18,7 +18,7 @@ class SDESColors {
   static const Color glassRimBright = Color(0xFFD4CEE6);
   static const Color glassSpecular = Color(0xFFFFFFFF);
 
-  // Purposeful High-Contrast SDES Brand Accents
+  // Purposeful High-Contrast SDOES Brand Accents
   static const Color ink = Color(0xFF1A1536);
   static const Color violet = Color(0xFF5B21B6);
   static const Color violetDark = Color(0xFF4C1D95);
@@ -44,7 +44,7 @@ class SDESColors {
   static const Color borderCyan = Color(0x440D9488);
   static const Color borderSlate = Color(0xFFE6E3F0);
 
-  // Signature SDES Gradients (Royal Violet -> Deep Teal-Mint)
+  // Signature SDOES Gradients (Royal Violet -> Deep Teal-Mint)
   static const LinearGradient violetCyanGradient = LinearGradient(
     colors: [Color(0xFF5B21B6), Color(0xFF0D9488)],
     begin: Alignment.topLeft,

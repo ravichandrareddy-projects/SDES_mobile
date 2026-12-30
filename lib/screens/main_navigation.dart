@@ -17,7 +17,7 @@ import 'schedule_screen.dart';
 import 'app_restrictions_screen.dart';
 import 'more_screen.dart';
 
-/// Clean 4-tab SDES Mobile shell (Home with Focus Timer, Schedule, Shield, More)
+/// Clean 4-tab SDOES Mobile shell (Home with Focus Timer, Schedule, Shield, More)
 /// with zero overlapping floating Speed Dial clutter.
 class MainNavigation extends StatefulWidget {
   final bool openPairing;

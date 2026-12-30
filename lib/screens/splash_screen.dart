@@ -8,7 +8,7 @@ import 'main_navigation.dart';
 import '../providers/schedule_provider.dart';
 import 'onboarding_screen.dart';
 
-/// Bright, clean Daylight Focus Splash Screen for SDES (Strict Discipline Enforcement System).
+/// Bright, clean Daylight Focus Splash Screen for SDOES (Strict Discipline Obsessed EGO System).
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -127,7 +127,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                       ),
                       const SizedBox(height: 24),
                       Text(
-                        'SDES',
+                        'SDOES',
                         style: SDESFonts.display(
                           size: 40,
                           weight: FontWeight.w900,
@@ -137,7 +137,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Strict Discipline Enforcement System',
+                        'Strict Discipline Obsessed EGO System',
                         style: SDESFonts.body(
                           size: 14,
                           weight: FontWeight.w600,

@@ -68,7 +68,7 @@ class CloudDesktopPeer {
 }
 
 /// Manages Firebase Auth, Firebase Analytics (GA4 Measurement Protocol + Firestore presence),
-/// Genuine Android Mobile Verification, and Same-Account Cloud Pairing with SDES Desktop.
+/// Genuine Android Mobile Verification, and Same-Account Cloud Pairing with SDOES Desktop.
 class CloudAuthProvider extends ChangeNotifier {
   static const _sessionKey = 'sdes_mobile_firebase_session_v1';
   static const _deviceIdKey = 'sdes_mobile_cloud_device_id_v1';
@@ -303,7 +303,7 @@ class CloudAuthProvider extends ChangeNotifier {
                 {
                   'name': name,
                   'params': {
-                    'app_name': 'SDES',
+                    'app_name': 'SDOES',
                     'device_role': 'mobile',
                     ...params,
                   },
@@ -472,7 +472,7 @@ class CloudAuthProvider extends ChangeNotifier {
 
           final peer = CloudDesktopPeer(
             deviceId: fields['deviceId']?['stringValue']?.toString() ?? 'desktop',
-            deviceName: fields['deviceName']?['stringValue']?.toString() ?? 'SDES Desktop',
+            deviceName: fields['deviceName']?['stringValue']?.toString() ?? 'SDOES Desktop',
             platform: fields['platform']?['stringValue']?.toString() ?? 'desktop',
             lanIp: fields['lanIp']?['stringValue']?.toString() ?? '',
             lanPort: int.tryParse(fields['lanPort']?['integerValue']?.toString() ?? '4721') ?? 4721,

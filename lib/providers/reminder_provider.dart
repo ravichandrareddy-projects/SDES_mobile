@@ -136,7 +136,7 @@ class ReminderProvider extends ChangeNotifier {
       const InitializationSettings(android: android, iOS: ios),
       onDidReceiveNotificationResponse: (details) {
         // Notification tapped — app is already in foreground or will open.
-        // Route to SDES home screen (handled at app level).
+        // Route to SDOES home screen (handled at app level).
         debugPrint('Notification tapped: ${details.payload}');
       },
     );
@@ -216,7 +216,7 @@ class ReminderProvider extends ChangeNotifier {
     final r = ReminderModel(
       id: id,
       title: 'Whats Good',
-      message: 'What\'s good! Check out what\'s new in SDES.',
+      message: 'What\'s good! Check out what\'s new in SDOES.',
       hour: now.hour,
       minute: now.minute + 5,
       urgency: 'medium',
@@ -274,8 +274,8 @@ class ReminderProvider extends ChangeNotifier {
     final Color color = r.notifColor;
     final androidDetails = AndroidNotificationDetails(
       'sdes_reminders',
-      'SDES Reminders',
-      channelDescription: 'SDES focus reminders',
+      'SDOES Reminders',
+      channelDescription: 'SDOES focus reminders',
       importance: Importance.high,
       priority: Priority.high,
       playSound: true,
@@ -289,8 +289,8 @@ class ReminderProvider extends ChangeNotifier {
     final int notifId = r.id.hashCode.abs() % 10000;
     final String prefix = r.notifType?.prefix ?? '🔔';
     final String title = r.whatsGoodMessage != null
-        ? '$prefix SDES: ${r.whatsGoodMessage}'
-        : '$prefix SDES Reminder: ${r.title}';
+        ? '$prefix SDOES: ${r.whatsGoodMessage}'
+        : '$prefix SDOES Reminder: ${r.title}';
     await _notifs.show(
       notifId,
       title,

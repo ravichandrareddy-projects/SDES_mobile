@@ -122,7 +122,7 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen> with Wi
                                     const SizedBox(height: 3),
                                     Text(
                                       p.blockingReady
-                                          ? 'SDES can now detect and lock blocked apps immediately.'
+                                          ? 'SDOES can now detect and lock blocked apps immediately.'
                                           : 'No restricted settings needed — just Usage Access and Display Over Apps.',
                                       style: SDESFonts.body(
                                           size: 12, color: SDESColors.textSecondary, height: 1.35),
@@ -161,7 +161,7 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen> with Wi
                           step: '2',
                           icon: Icons.layers_rounded,
                           title: 'Display Over Other Apps',
-                          subtitle: 'Shows the full-screen SDES lock shield instantly',
+                          subtitle: 'Shows the full-screen SDOES lock shield instantly',
                           granted: p.overlay,
                           onTap: () async {
                             await p.openOverlay();
@@ -202,7 +202,7 @@ class _PermissionsSetupScreenState extends State<PermissionsSetupScreen> with Wi
                             step: '+',
                             icon: Icons.battery_charging_full_rounded,
                             title: 'Unrestricted Battery',
-                            subtitle: 'Prevents Android from pausing SDES during long blocks',
+                            subtitle: 'Prevents Android from pausing SDOES during long blocks',
                             granted: p.battery,
                             onTap: () => p.openBattery(),
                           ),

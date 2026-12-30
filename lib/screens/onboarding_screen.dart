@@ -98,7 +98,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         borderRadius: BorderRadius.circular(11),
                         child: Image.asset('assets/logo.png', width: 36, height: 36)),
                     const SizedBox(width: 10),
-                    Text('SDES', style: SDESFonts.display(size: 19, weight: FontWeight.w800)),
+                    Text('SDOES', style: SDESFonts.display(size: 19, weight: FontWeight.w800)),
                     const Spacer(),
                     if (details || canClose)
                       IconButton(
@@ -121,13 +121,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     weight: FontWeight.w700,
                                     letterSpacing: 1.6)),
                             const SizedBox(height: 9),
-                            Text(details ? 'What’s your goal?' : 'Why use SDES?',
+                            Text(details ? 'What’s your goal?' : 'Why use SDOES?',
                                 style: SDESFonts.display(size: 30, weight: FontWeight.w800)),
                             const SizedBox(height: 10),
                             Text(
                                 details
                                     ? 'Keep your goal on Home. Choose where you want to focus.'
-                                    : 'Choose how you want to use SDES. You can switch anytime in More.',
+                                    : 'Choose how you want to use SDOES. You can switch anytime in More.',
                                 style:
                                     SDESFonts.body(size: 15, height: 1.45, color: SDESColors.textSecondary)),
                             const SizedBox(height: 24),

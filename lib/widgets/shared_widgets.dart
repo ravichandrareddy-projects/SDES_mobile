@@ -481,7 +481,7 @@ class SDESStatusBar extends StatelessWidget {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-/// Clean flat pure-white 4-tab SDES bottom navigation bar (zero floating dock clutter).
+/// Clean flat pure-white 4-tab SDOES bottom navigation bar (zero floating dock clutter).
 class SDESBottomNav extends StatelessWidget {
   final int currentIndex;
   final Function(int) onTap;

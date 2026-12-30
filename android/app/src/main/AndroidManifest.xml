@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network & LAN sync with SDES Desktop -->
+    <!-- Network & LAN sync with SDOES Desktop -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- QR pairing camera -->
@@ -47,7 +47,7 @@
     </queries>
 
     <application
-        android:label="SDES"
+        android:label="SDOES"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:networkSecurityConfig="@xml/network_security_config"

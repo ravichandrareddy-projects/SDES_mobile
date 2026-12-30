@@ -213,7 +213,7 @@ class _SupabaseLoginScreenState extends State<SupabaseLoginScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          'SDES Account',
+          'SDOES Account',
           style: SDESFonts.display(size: 19, weight: FontWeight.w800),
         ),
       ),
@@ -257,7 +257,7 @@ class _SupabaseLoginScreenState extends State<SupabaseLoginScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Sign in to SDES V3',
+                        'Sign in to SDOES V3',
                         style: SDESFonts.display(size: 22, weight: FontWeight.w800),
                         textAlign: TextAlign.center,
                       ),

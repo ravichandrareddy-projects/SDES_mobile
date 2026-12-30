@@ -19,7 +19,7 @@ class AppStateProvider extends ChangeNotifier {
   String _host = '';
   int _port = 4721;
   String _token = '';
-  String _desktopName = 'SDES Desktop';
+  String _desktopName = 'SDOES Desktop';
   bool _isConnected = false;
   bool _isSyncing = false;
   String? _lastError;
@@ -70,7 +70,7 @@ class AppStateProvider extends ChangeNotifier {
     _host = prefs.getString('sdes_desktop_host') ?? '';
     _port = prefs.getInt('sdes_desktop_port') ?? 4721;
     _token = prefs.getString('sdes_desktop_token') ?? '';
-    _desktopName = prefs.getString('sdes_desktop_name') ?? 'SDES Desktop';
+    _desktopName = prefs.getString('sdes_desktop_name') ?? 'SDOES Desktop';
     _disciplineScore = prefs.getInt('sdes_discipline_score') ?? 0;
     _streak = prefs.getInt('sdes_streak') ?? 0;
     _violations = prefs.getInt('sdes_violations') ?? 0;
@@ -305,7 +305,7 @@ class AppStateProvider extends ChangeNotifier {
     _host = '';
     _token = '';
     _port = 4721;
-    _desktopName = 'SDES Desktop';
+    _desktopName = 'SDOES Desktop';
     _isConnected = false;
     _isSynced = false;
     _syncStatus = 'OFFLINE';

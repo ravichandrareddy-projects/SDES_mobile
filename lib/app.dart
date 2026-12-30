@@ -8,7 +8,7 @@ class SDESApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SDES Companion',
+      title: 'SDOES Companion',
       debugShowCheckedModeBanner: false,
       theme: SDESTheme.darkTheme,
       home: const SplashScreen(),

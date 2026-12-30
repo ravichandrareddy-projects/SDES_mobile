@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 /// Genuine Android Mobile Hardware Attestation & Anti-Spoofing Verifier.
 ///
-/// Proves to SDES Desktop (over Cloud Sync or LAN) that this companion is a
+/// Proves to SDOES Desktop (over Cloud Sync or LAN) that this companion is a
 /// genuine physical Android phone rather than a desktop browser or emulator.
 class MobileDeviceAttestation {
   final String deviceType;

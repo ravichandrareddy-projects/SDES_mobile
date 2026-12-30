@@ -272,7 +272,7 @@ class MoreScreen extends StatelessWidget {
                         const SizedBox(height: 20),
                         Center(
                           child: Text(
-                            'SDES • Strict Discipline Enforcement System',
+                            'SDOES • Strict Discipline Obsessed EGO System',
                             style: SDESFonts.mono(size: 10, color: SDESColors.textMuted),
                           ),
                         ),

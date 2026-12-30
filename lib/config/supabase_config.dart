@@ -1,4 +1,4 @@
-/// Single Supabase configuration for SDES Companion (Android / iOS).
+/// Single Supabase configuration for SDOES Companion (Android / iOS).
 ///
 /// Paste your Supabase Project URL and public Anon Key here once created.
 /// Never put your `service_role` key inside mobile/client apps.

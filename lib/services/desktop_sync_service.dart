@@ -14,7 +14,7 @@ class DesktopPairingCredentials {
     required this.host,
     this.port = 4721,
     required this.token,
-    this.desktopName = 'SDES Desktop',
+    this.desktopName = 'SDOES Desktop',
   });
 
   String get address => '$host:$port';
@@ -72,7 +72,7 @@ class DesktopSyncSnapshot {
     this.focusScore = 0,
     this.streak = 0,
     this.violations = 0,
-    this.desktopName = 'SDES Desktop',
+    this.desktopName = 'SDOES Desktop',
     this.desktopInstalledApps = const [],
   });
 }
@@ -91,7 +91,7 @@ class DesktopSyncResult {
   });
 }
 
-/// Real LAN HTTP client connecting SDES Android to SDES Desktop (:4721).
+/// Real LAN HTTP client connecting SDOES Android to SDOES Desktop (:4721).
 class DesktopSyncService {
   static const Duration _timeout = Duration(seconds: 4);
 
@@ -113,13 +113,13 @@ class DesktopSyncService {
           final host = (uri.queryParameters['host'] ?? uri.queryParameters['ip'] ?? '').trim();
           final port = int.tryParse(uri.queryParameters['port'] ?? '4721') ?? 4721;
           final token = (uri.queryParameters['token'] ?? '').trim();
-          final name = (uri.queryParameters['name'] ?? 'SDES Desktop').trim();
+          final name = (uri.queryParameters['name'] ?? 'SDOES Desktop').trim();
           if (host.isNotEmpty && token.isNotEmpty) {
             return DesktopPairingCredentials(
               host: host,
               port: port,
               token: token,
-              desktopName: name.isEmpty ? 'SDES Desktop' : name,
+              desktopName: name.isEmpty ? 'SDOES Desktop' : name,
             );
           }
         } else {
@@ -143,7 +143,7 @@ class DesktopSyncService {
               .trim();
           final port = int.tryParse((decoded['port'] ?? 4721).toString()) ?? 4721;
           final token = (decoded['token'] ?? '').toString().trim();
-          final name = (decoded['desktopName'] ?? decoded['name'] ?? 'SDES Desktop')
+          final name = (decoded['desktopName'] ?? decoded['name'] ?? 'SDOES Desktop')
               .toString()
               .trim();
           if (host.isNotEmpty && token.isNotEmpty) {
@@ -151,7 +151,7 @@ class DesktopSyncService {
               host: host,
               port: port,
               token: token,
-              desktopName: name.isEmpty ? 'SDES Desktop' : name,
+              desktopName: name.isEmpty ? 'SDOES Desktop' : name,
             );
           }
         }
@@ -211,7 +211,7 @@ class DesktopSyncService {
       return (
         false,
         null,
-        'Cannot reach $host:$port (${e.message}). Ensure SDES Desktop is open on the same Wi-Fi network.'
+        'Cannot reach $host:$port (${e.message}). Ensure SDOES Desktop is open on the same Wi-Fi network.'
       );
     } catch (e) {
       return (false, null, 'Connection failed: $e');
@@ -256,7 +256,7 @@ class DesktopSyncService {
         return const DesktopSyncResult(
           ok: false,
           statusCode: 401,
-          error: 'Invalid pairing token (401). Re-scan the QR code on SDES Desktop.',
+          error: 'Invalid pairing token (401). Re-scan the QR code on SDOES Desktop.',
         );
       }
       if (res.statusCode != 200) {
@@ -295,7 +295,7 @@ class DesktopSyncService {
         return const DesktopSyncResult(
           ok: false,
           statusCode: 401,
-          error: 'Invalid pairing token (401). Re-scan the QR code on SDES Desktop.',
+          error: 'Invalid pairing token (401). Re-scan the QR code on SDOES Desktop.',
         );
       }
       if (res.statusCode != 200) {

@@ -232,7 +232,7 @@ class SettingsScreen extends StatelessWidget {
                                               ),
                                             ),
                                             const SizedBox(height: 18),
-                                            const _SectionTitle(title: 'SDES ACCOUNT'),
+                                            const _SectionTitle(title: 'SDOES ACCOUNT'),
                                             GlassCard(
                                               child: _SettingRow(
                                                 label: 'Supabase Login (Google / Email)',
@@ -275,7 +275,7 @@ class SettingsScreen extends StatelessWidget {
                                                   ),
                                                   const Divider(),
                                                   _SettingToggle(
-                                                    label: 'Read scores aloud in SDES',
+                                                    label: 'Read scores aloud in SDOES',
                                                     value: settings.speakResults,
                                                     onChanged: settings.setSpeakResults,
                                                   ),

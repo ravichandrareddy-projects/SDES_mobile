@@ -133,8 +133,8 @@ class AlarmProvider extends ChangeNotifier {
   Future<void> _scheduleAlarmNotif(AlarmModel alarm) async {
     const androidDetails = AndroidNotificationDetails(
       'sdes_alarm',
-      'SDES Alarms',
-      channelDescription: 'SDES wake-up alarms',
+      'SDOES Alarms',
+      channelDescription: 'SDOES wake-up alarms',
       importance: Importance.max,
       priority: Priority.max,
       fullScreenIntent: true,
@@ -146,7 +146,7 @@ class AlarmProvider extends ChangeNotifier {
     final int notifId = alarm.id.hashCode.abs() % 10000;
     await _notifs.show(
       notifId,
-      '⏰ SDES Alarm',
+      '⏰ SDOES Alarm',
       'Hey ${alarm.userName}! Wake up! ${alarm.label}',
       details,
     );
